@@ -59,17 +59,25 @@ if [[ ! -f $root_whitelist_path ]]; then
 fi
 
 list_repository_paths() {
-  local git_arguments
-  git_arguments=(ls-files --cached --others -z)
-  if [[ $use_git_ignore == true ]]; then
-    git_arguments+=(--exclude-standard)
+  if git -C "$root_directory" rev-parse --git-dir > /dev/null 2>&1; then
+    local git_arguments
+    git_arguments=(ls-files --cached --others -z)
+    if [[ $use_git_ignore == true ]]; then
+      git_arguments+=(--exclude-standard)
+    fi
+
+    if ! git -C "$root_directory" "${git_arguments[@]}" > "$paths_with_nul" 2> "$git_errors"; then
+      exit_with_error "$root_directory: $(head -n 3 "$git_errors" | tr '\n' ' ')"
+    fi
+  else
+    if [[ $use_git_ignore == true ]]; then
+      exit_with_error "--use-git-ignore needs a git repository, and $root_directory is not inside one"
+    fi
+
+    ( cd "$root_directory" && find . -name .git -prune -o -type f -print0 ) > "$paths_with_nul"
   fi
 
-  if ! git -C "$root_directory" "${git_arguments[@]}" > "$paths_with_nul" 2> "$git_errors"; then
-    exit_with_error "$root_directory: $(head -n 3 "$git_errors" | tr '\n' ' ')"
-  fi
-
-  tr '\0' '\n' < "$paths_with_nul" > "$paths_by_line"
+  tr '\0' '\n' < "$paths_with_nul" | sed 's|^\./||' > "$paths_by_line"
 
   local record_count line_count
   record_count="$(tr -dc '\0' < "$paths_with_nul" | wc -c | tr -d ' ')"

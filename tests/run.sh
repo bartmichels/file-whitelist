@@ -59,6 +59,17 @@ run_whitelist() {
     last_stderr="$(cat "$stderr_file")"
 }
 
+run_whitelist_without_git() {
+    local stdout_file="$output_directory/stdout"
+    local stderr_file="$output_directory/stderr"
+    set +e
+    bash "$whitelist_script" --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
+    last_exit_code=$?
+    set -e
+    last_stdout="$(cat "$stdout_file")"
+    last_stderr="$(cat "$stderr_file")"
+}
+
 assert_exit_code() {
     if [[ $last_exit_code == "$1" ]]; then
         report_success
@@ -341,6 +352,34 @@ write_file ".file-whitelist" $'.file-whitelist\n.github/\n    workflows/\n      
 write_file ".github/workflows/check.yml" $'name: check\n'
 run_whitelist
 assert_exit_code 0
+end_test
+
+begin_test "a directory outside git is validated with find"
+write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
+write_file "justfile" $'check:\n'
+run_whitelist_without_git
+assert_exit_code 0
+end_test
+
+begin_test "an unlisted file outside git is reported"
+write_file ".file-whitelist" $'.file-whitelist\n'
+write_file "stray.txt" $'text\n'
+run_whitelist_without_git
+assert_exit_and_stdout_contains 1 "stray.txt: not allowed by the whitelist"
+end_test
+
+begin_test "a nested unlisted file outside git is reported"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    *.py\n'
+write_file "source/module.py" $'value = 1\n'
+write_file "source/notes.txt" $'text\n'
+run_whitelist_without_git
+assert_exit_and_stdout_contains 1 "source/notes.txt: not allowed by the whitelist"
+end_test
+
+begin_test "use git ignore is refused outside a git repository"
+write_file ".file-whitelist" $'.file-whitelist\n'
+run_whitelist_without_git --use-git-ignore
+assert_exit_and_stderr_contains 2 "--use-git-ignore needs a git repository"
 end_test
 
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
