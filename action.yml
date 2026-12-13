@@ -13,4 +13,4 @@ runs:
     - shell: bash
       env:
         WHITELIST_ROOT: ${{ inputs.root }}
-      run: bash "$GITHUB_ACTION_PATH/file-whitelist" --root "$WHITELIST_ROOT"
+      run: bash "$GITHUB_ACTION_PATH/file-whitelist.sh" --root "$WHITELIST_ROOT"

@@ -1,7 +1,7 @@
 .file-whitelist
 .gitignore
 action.yml
-file-whitelist
+file-whitelist.sh
 justfile
 tests/
     *.sh

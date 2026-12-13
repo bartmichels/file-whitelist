@@ -2,7 +2,7 @@
 set -uo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-whitelist_script="$repository_root/file-whitelist"
+whitelist_script="$repository_root/file-whitelist.sh"
 
 output_directory="$(mktemp -d)"
 trap 'rm -rf "$output_directory"' EXIT
