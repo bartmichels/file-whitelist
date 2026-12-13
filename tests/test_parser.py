@@ -1,6 +1,6 @@
 import unittest
 
-from file_map.parser import (
+from filemap.parser import (
     MapError,
     accepts_whole_subtree,
     entry_matches_name,

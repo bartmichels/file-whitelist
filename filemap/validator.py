@@ -123,7 +123,7 @@ def validate_tree(tree: dict, constraint_sets: typing.List[ConstraintSet],
     return ValidationOutcome(violations, visited_count, maps_applied)
 
 
-def validate(root_directory: str, map_text: str, map_file_name: str = "file-map",
+def validate(root_directory: str, map_text: str, map_file_name: str = ".filemap",
              allowed_paths: typing.FrozenSet[str] = frozenset()) -> ValidationOutcome:
     entries = parse_map(map_text)
     tree = build_tree(list_repository_paths(root_directory))

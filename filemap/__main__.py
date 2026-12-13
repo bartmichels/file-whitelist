@@ -10,7 +10,7 @@ from .validator import validate
 
 def main(argv: typing.List[str]) -> int:
     root_directory = "."
-    map_file_name = "file-map"
+    map_file_name = ".filemap"
     quiet_mode = False
     allowed_paths: typing.List[str] = []
 

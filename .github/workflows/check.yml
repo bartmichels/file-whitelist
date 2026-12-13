@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: validate-own-structure
-        run: python3 -m file_map
+        run: python3 -m filemap
 
       - name: run-unit-tests
         run: python3 -m unittest discover --start-directory tests --top-level-directory .
@@ -19,4 +19,4 @@ jobs:
       - name: check-for-comments
         uses: bartmichels/no-comment@v0.0.2
         with:
-          allow: file-map
+          allow: .filemap
