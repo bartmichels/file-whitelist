@@ -1,0 +1,350 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+whitelist_script="$repository_root/file-whitelist"
+
+output_directory="$(mktemp -d)"
+trap 'rm -rf "$output_directory"' EXIT
+
+tests_passed=0
+tests_failed=0
+current_test_name=""
+current_directory=""
+last_stdout=""
+last_stderr=""
+last_exit_code=0
+
+begin_test() {
+    current_test_name="$1"
+    current_directory="$(mktemp -d)"
+}
+
+end_test() {
+    rm -rf "$current_directory"
+}
+
+report_failure() {
+    tests_failed=$(( tests_failed + 1 ))
+    printf 'FAIL %s\n' "$current_test_name"
+    printf '     %s\n' "$1"
+    printf '     exit=%s\n' "$last_exit_code"
+    printf '     stdout: %s\n' "$(printf '%s' "$last_stdout" | tr '\n' '|')"
+    printf '     stderr: %s\n' "$(printf '%s' "$last_stderr" | tr '\n' '|')"
+}
+
+report_success() {
+    tests_passed=$(( tests_passed + 1 ))
+    printf 'ok   %s\n' "$current_test_name"
+}
+
+write_file() {
+    local relative_path="$1"
+    local contents="$2"
+    local full_path="$current_directory/$relative_path"
+    mkdir -p "$(dirname "$full_path")"
+    printf '%s' "$contents" > "$full_path"
+}
+
+run_whitelist() {
+    git -C "$current_directory" init --quiet
+    git -C "$current_directory" add -A > /dev/null 2>&1 || true
+    local stdout_file="$output_directory/stdout"
+    local stderr_file="$output_directory/stderr"
+    set +e
+    bash "$whitelist_script" --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
+    last_exit_code=$?
+    set -e
+    last_stdout="$(cat "$stdout_file")"
+    last_stderr="$(cat "$stderr_file")"
+}
+
+assert_exit_code() {
+    if [[ $last_exit_code == "$1" ]]; then
+        report_success
+    else
+        report_failure "expected exit $1"
+    fi
+}
+
+assert_exit_and_stdout_contains() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ $last_stdout != *"$2"* ]]; then
+        report_failure "expected stdout to contain: $2"
+    else
+        report_success
+    fi
+}
+
+assert_exit_and_stdout_lacks() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ $last_stdout == *"$2"* ]]; then
+        report_failure "expected stdout not to contain: $2"
+    else
+        report_success
+    fi
+}
+
+assert_exit_and_stderr_contains() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ $last_stderr != *"$2"* ]]; then
+        report_failure "expected stderr to contain: $2"
+    else
+        report_success
+    fi
+}
+
+begin_test "a listed file passes"
+write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
+write_file "justfile" $'check:\n'
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "an unlisted file is reported"
+write_file ".file-whitelist" $'.file-whitelist\n'
+write_file "stray.txt" $'text\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "stray.txt: not allowed by the whitelist"
+end_test
+
+begin_test "the whitelist must list itself"
+write_file ".file-whitelist" $'justfile\n'
+write_file "justfile" $'check:\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 ".file-whitelist: not allowed by the whitelist"
+end_test
+
+begin_test "a directory with no children is a validation error"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n'
+write_file "source/module.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "Invalid directory on line 2: expected at least one child"
+end_test
+
+begin_test "anything below accepts a whole subtree"
+write_file ".file-whitelist" $'.file-whitelist\nbuild/\n    **\n'
+write_file "build/deep/nested/thing.bin" $'payload\n'
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a nested whitelist can restrict further"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .file-whitelist\n    *.py\n'
+write_file "source/.file-whitelist" $'.file-whitelist\nallowed.py\n'
+write_file "source/allowed.py" $'value = 1\n'
+write_file "source/rejected.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "source/rejected.py: not allowed by the whitelist"
+end_test
+
+begin_test "a nested whitelist does not report what the parent allows"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .file-whitelist\n    *.py\n'
+write_file "source/.file-whitelist" $'.file-whitelist\nallowed.py\n'
+write_file "source/allowed.py" $'value = 1\n'
+write_file "source/rejected.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_lacks 1 "source/allowed.py"
+end_test
+
+begin_test "a nested whitelist cannot widen what the parent allows"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .file-whitelist\n    *.py\n'
+write_file "source/.file-whitelist" $'.file-whitelist\n*.py\nsneaked.txt\n'
+write_file "source/sneaked.txt" $'text\n'
+write_file "source/kept.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "source/sneaked.txt: not allowed by the whitelist"
+end_test
+
+begin_test "a nested whitelist applies under a parent that allowed the whole subtree"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    **\n'
+write_file "source/.file-whitelist" $'.file-whitelist\nallowed.py\n'
+write_file "source/allowed.py" $'value = 1\n'
+write_file "source/rejected.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "source/rejected.py: not allowed by the whitelist"
+end_test
+
+begin_test "the summary counts every whitelist applied"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .file-whitelist\n    *.py\n'
+write_file "source/.file-whitelist" $'.file-whitelist\n*.py\n'
+write_file "source/module.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stderr_contains 0 "2 whitelists"
+end_test
+
+begin_test "a missing whitelist is an error rather than a pass"
+write_file "justfile" $'check:\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "no whitelist file"
+end_test
+
+begin_test "tabs are rejected"
+write_file ".file-whitelist" $'tests/\n\t*.py\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "tabs are not allowed"
+end_test
+
+begin_test "indentation that is not a multiple of four is rejected"
+write_file ".file-whitelist" $'tests/\n   *.py\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "Invalid indentation on line 2: found 3, expected a multiple of 4."
+end_test
+
+begin_test "skipping a level is rejected"
+write_file ".file-whitelist" $'tests/\n        *.py\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "indented more than one level deeper"
+end_test
+
+begin_test "a name containing a slash is rejected"
+write_file ".file-whitelist" $'tests/deep/\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not contain a slash"
+end_test
+
+begin_test "a name containing a colon is rejected"
+write_file ".file-whitelist" $'tests:\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not contain a colon"
+end_test
+
+begin_test "a file cannot have children"
+write_file ".file-whitelist" $'justfile\n    *.py\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "is a file and cannot have children"
+end_test
+
+begin_test "anything below cannot have children"
+write_file ".file-whitelist" $'tests/\n    **\n        *.py\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "** cannot have children"
+end_test
+
+begin_test "an unrecognised argument is rejected"
+write_file ".file-whitelist" $'.file-whitelist\n'
+run_whitelist --allow stray.txt
+assert_exit_and_stderr_contains 2 "unrecognised argument --allow"
+end_test
+
+begin_test "the map argument is not accepted"
+write_file ".file-whitelist" $'.file-whitelist\n'
+run_whitelist --map .file-whitelist
+assert_exit_and_stderr_contains 2 "unrecognised argument --map"
+end_test
+
+begin_test "quiet suppresses the summary"
+write_file ".file-whitelist" $'.file-whitelist\n'
+run_whitelist --quiet
+if [[ -z $last_stderr ]]; then
+    report_success
+else
+    report_failure "expected empty stderr"
+fi
+end_test
+
+begin_test "a rule matching no file is reported by default"
+write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 ".file-whitelist:2: justfile matches nothing"
+end_test
+
+begin_test "allow empty suppresses rules that match no file"
+write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
+run_whitelist --allow-empty
+assert_exit_code 0
+end_test
+
+begin_test "a nested directory with no children is a validation error"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    nested/\n'
+write_file "source/nested/module.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "Invalid directory on line 3: expected at least one child"
+end_test
+
+begin_test "a gitignored file must be listed when git ignore is not used"
+write_file ".file-whitelist" $'.file-whitelist\n.gitignore\n'
+write_file ".gitignore" $'ignored.txt\n'
+write_file "ignored.txt" $'text\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "ignored.txt: not allowed by the whitelist"
+end_test
+
+begin_test "use git ignore excludes a gitignored file"
+write_file ".file-whitelist" $'.file-whitelist\n.gitignore\n'
+write_file ".gitignore" $'ignored.txt\n'
+write_file "ignored.txt" $'text\n'
+run_whitelist --use-git-ignore
+assert_exit_code 0
+end_test
+
+begin_test "use git ignore honours a gitignore deep in the tree"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .gitignore\n    kept.py\n'
+write_file "source/.gitignore" $'ignored.py\n'
+write_file "source/kept.py" $'value = 1\n'
+write_file "source/ignored.py" $'value = 1\n'
+run_whitelist --use-git-ignore
+assert_exit_code 0
+end_test
+
+begin_test "a glob does not cross a directory separator"
+write_file ".file-whitelist" $'.file-whitelist\n*.py\n'
+write_file "module.py" $'value = 1\n'
+write_file "source/nested.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "source/nested.py: not allowed by the whitelist"
+end_test
+
+begin_test "a dot in a name is matched literally"
+write_file ".file-whitelist" $'.file-whitelist\na.py\n'
+write_file "a.py" $'value = 1\n'
+write_file "axpy" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "axpy: not allowed by the whitelist"
+end_test
+
+begin_test "a question mark matches exactly one character"
+write_file ".file-whitelist" $'.file-whitelist\nv?.py\n'
+write_file "v1.py" $'value = 1\n'
+write_file "v10.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "v10.py: not allowed by the whitelist"
+end_test
+
+begin_test "matching is case sensitive"
+write_file ".file-whitelist" $'.file-whitelist\nMODULE.PY\n'
+write_file "module.py" $'value = 1\n'
+run_whitelist
+assert_exit_and_stdout_contains 1 "module.py: not allowed by the whitelist"
+end_test
+
+begin_test "blank lines are ignored"
+write_file ".file-whitelist" $'.file-whitelist\n\nsource/\n\n    *.py\n'
+write_file "source/module.py" $'value = 1\n'
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "siblings after a nested block return to the outer level"
+write_file ".file-whitelist" $'.file-whitelist\nsource/\n    *.py\njustfile\n'
+write_file "source/module.py" $'value = 1\n'
+write_file "justfile" $'check:\n'
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "nesting goes several levels deep"
+write_file ".file-whitelist" $'.file-whitelist\n.github/\n    workflows/\n        *.yml\n'
+write_file ".github/workflows/check.yml" $'name: check\n'
+run_whitelist
+assert_exit_code 0
+end_test
+
+printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
+if (( tests_failed > 0 )); then
+    exit 1
+fi
+exit 0

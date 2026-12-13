@@ -11,12 +11,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: validate-own-structure
-        run: python3 -m filemap
+        run: bash file-whitelist
 
-      - name: run-unit-tests
-        run: python3 -m unittest discover --start-directory tests --top-level-directory .
+      - name: run-end-to-end-tests
+        run: bash tests/run.sh
 
       - name: check-for-comments
         uses: bartmichels/no-comment@v0.0.2
         with:
-          allow: .filemap
+          allow: .file-whitelist
