@@ -17,6 +17,6 @@ jobs:
         run: python3 -m unittest discover --start-directory tests --top-level-directory .
 
       - name: check-for-comments
-        uses: bartmichels/no-comment@v3
+        uses: bartmichels/no-comment@v0.0.2
         with:
           allow: file-map
