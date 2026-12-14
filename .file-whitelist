@@ -7,5 +7,6 @@ main.go
 tests/
     *.sh
 .github/
+    dependabot.yml
     workflows/
         *.yml
