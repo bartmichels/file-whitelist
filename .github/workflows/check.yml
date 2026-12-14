@@ -24,10 +24,7 @@ jobs:
         run: FILE_WHITELIST_COMMAND="$RUNNER_TEMP/file-whitelist" bash tests/run.sh
 
       - name: check-for-comments
-        uses: bartmichels/no-comment@v0.0.2
-        with:
-          allow: .file-whitelist
-          unchecked-extensions: mod
+        uses: bartmichels/no-comment@v0.0.3
 
       - name: lint
         uses: golangci/golangci-lint-action@v8
