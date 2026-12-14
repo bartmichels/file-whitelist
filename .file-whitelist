@@ -1,8 +1,9 @@
 .file-whitelist
 .gitignore
+.golangci.yml
 action.yml
-file-whitelist.sh
-justfile
+go.mod
+main.go
 tests/
     *.sh
 .github/

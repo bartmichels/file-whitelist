@@ -2,7 +2,7 @@
 set -uo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-whitelist_script="$repository_root/file-whitelist.sh"
+whitelist_command="${FILE_WHITELIST_COMMAND:-go run $repository_root}"
 
 output_directory="$(mktemp -d)"
 trap 'rm -rf "$output_directory"' EXIT
@@ -52,7 +52,7 @@ run_whitelist() {
     local stdout_file="$output_directory/stdout"
     local stderr_file="$output_directory/stderr"
     set +e
-    bash "$whitelist_script" --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
+    $whitelist_command --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
     last_exit_code=$?
     set -e
     last_stdout="$(cat "$stdout_file")"
@@ -63,7 +63,7 @@ run_whitelist_without_git() {
     local stdout_file="$output_directory/stdout"
     local stderr_file="$output_directory/stderr"
     set +e
-    bash "$whitelist_script" --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
+    $whitelist_command --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
     last_exit_code=$?
     set -e
     last_stdout="$(cat "$stdout_file")"
@@ -414,6 +414,41 @@ begin_test "three whitelists are all counted"
 write_three_depth_fixture
 run_whitelist
 assert_exit_and_stderr_contains 1 "3 whitelists"
+end_test
+
+write_redundant_fixture() {
+    write_file ".file-whitelist" $'.file-whitelist\n*.py\nmodule.py\n'
+    write_file "module.py" $'value = 1\n'
+}
+
+begin_test "a rule covered by an earlier rule is reported as redundant"
+write_redundant_fixture
+run_whitelist
+assert_exit_and_stdout_contains 1 ".file-whitelist:3: Rule is redundant."
+end_test
+
+begin_test "allow redundant suppresses a redundant rule"
+write_redundant_fixture
+run_whitelist --allow-redundant-rules
+assert_exit_code 0
+end_test
+
+begin_test "allow empty does not suppress a redundant rule"
+write_redundant_fixture
+run_whitelist --allow-empty
+assert_exit_and_stdout_contains 1 ".file-whitelist:3: Rule is redundant."
+end_test
+
+begin_test "a redundant rule is not reported as matching nothing"
+write_redundant_fixture
+run_whitelist
+assert_exit_and_stdout_lacks 1 "matches nothing"
+end_test
+
+begin_test "allow redundant does not suppress a rule matching nothing"
+write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
+run_whitelist --allow-redundant-rules
+assert_exit_and_stdout_contains 1 ".file-whitelist:2: justfile matches nothing"
 end_test
 
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"

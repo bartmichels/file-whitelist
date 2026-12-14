@@ -10,13 +10,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: build
+        run: go build -o "$RUNNER_TEMP/file-whitelist" .
+
       - name: validate-own-structure
-        run: bash file-whitelist.sh
+        run: "$RUNNER_TEMP/file-whitelist"
 
       - name: run-end-to-end-tests
-        run: bash tests/run.sh
+        run: FILE_WHITELIST_COMMAND="$RUNNER_TEMP/file-whitelist" bash tests/run.sh
 
       - name: check-for-comments
         uses: bartmichels/no-comment@v0.0.2
         with:
           allow: .file-whitelist
+
+      - name: lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest

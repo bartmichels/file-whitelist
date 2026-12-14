@@ -1,0 +1,794 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+const (
+	whitelistFileName  = ".file-whitelist"
+	indentationWidth   = 4
+	submatchStride     = 2
+	exitCodeFindings   = 1
+	exitCodeUsageError = 2
+)
+
+type Configuration struct {
+	rootDirectory  string
+	quietMode      bool
+	allowEmpty     bool
+	allowRedundant bool
+	useGitIgnore   bool
+}
+
+type WhitelistRule struct {
+	segments       []string
+	lineNumber     int
+	displayPattern string
+	isDirectory    bool
+	regex          *regexp.Regexp
+	credited       bool
+}
+
+type ParsedWhitelist struct {
+	filePath string
+	prefix   string
+	rules    []WhitelistRule
+}
+
+func main() {
+	config, parseErr := parseArguments()
+	if parseErr != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", parseErr)
+		os.Exit(exitCodeUsageError)
+	}
+
+	rootWhitelistPath := filepath.Join(config.rootDirectory, whitelistFileName)
+	if !isRegularFile(rootWhitelistPath) {
+		fmt.Fprintf(os.Stderr, "no whitelist file at %s\n", rootWhitelistPath)
+		os.Exit(exitCodeUsageError)
+	}
+
+	governedPaths, listErr := gatherGovernedPaths(config.rootDirectory, config.useGitIgnore)
+	if listErr != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", listErr)
+		os.Exit(exitCodeUsageError)
+	}
+
+	whitelistPaths := discoverWhitelistPaths(config.rootDirectory, governedPaths, rootWhitelistPath)
+
+	allWhitelists := loadAllWhitelists(whitelistPaths, config.rootDirectory)
+
+	sort.Slice(allWhitelists, func(i, j int) bool {
+		return allWhitelists[i].filePath < allWhitelists[j].filePath
+	})
+
+	violations, matchesNothing, redundant := validateGovernedPaths(governedPaths, allWhitelists)
+
+	sort.Strings(violations)
+	sort.Slice(matchesNothing, func(i, j int) bool {
+		if matchesNothing[i].whitelistPath != matchesNothing[j].whitelistPath {
+			return matchesNothing[i].whitelistPath < matchesNothing[j].whitelistPath
+		}
+
+		return matchesNothing[i].lineNumber < matchesNothing[j].lineNumber
+	})
+	sort.Slice(redundant, func(i, j int) bool {
+		if redundant[i].whitelistPath != redundant[j].whitelistPath {
+			return redundant[i].whitelistPath < redundant[j].whitelistPath
+		}
+
+		return redundant[i].lineNumber < redundant[j].lineNumber
+	})
+
+	anythingReported := printFindings(config, violations, matchesNothing, redundant, governedPaths, allWhitelists)
+
+	exitCode := 0
+	if anythingReported {
+		exitCode = exitCodeFindings
+	}
+
+	os.Exit(exitCode)
+}
+
+func discoverWhitelistPaths(rootDirectory string, governedPaths []string, rootWhitelistPath string) []string {
+	nestedWhitelistPaths := findNestedWhitelists(rootDirectory, governedPaths)
+	whitelistsByPath := make(map[string]bool)
+
+	whitelistsByPath[rootWhitelistPath] = true
+	for _, path := range nestedWhitelistPaths {
+		whitelistsByPath[path] = true
+	}
+
+	whitelistPaths := make([]string, 0, len(whitelistsByPath))
+	for path := range whitelistsByPath {
+		whitelistPaths = append(whitelistPaths, path)
+	}
+
+	return whitelistPaths
+}
+
+func loadAllWhitelists(whitelistPaths []string, rootDirectory string) []ParsedWhitelist {
+	allWhitelists := make([]ParsedWhitelist, 0, len(whitelistPaths))
+	for _, whitelistPath := range whitelistPaths {
+		parsed, parseErr := loadWhitelist(whitelistPath, rootDirectory)
+		if parseErr != nil {
+			fmt.Fprintf(os.Stderr, "%s\n", parseErr)
+			os.Exit(exitCodeUsageError)
+		}
+
+		allWhitelists = append(allWhitelists, parsed)
+	}
+
+	return allWhitelists
+}
+
+func printFindings(
+	config Configuration,
+	violations []string,
+	matchesNothing []Finding,
+	redundant []Finding,
+	governedPaths []string,
+	allWhitelists []ParsedWhitelist,
+) bool {
+	anythingReported := false
+
+	for _, violation := range violations {
+		fmt.Println(violation)
+
+		anythingReported = true
+	}
+
+	if !config.allowEmpty {
+		for _, finding := range matchesNothing {
+			fmt.Printf("%s:%d: %s matches nothing\n", finding.whitelistPath, finding.lineNumber, finding.displayPattern)
+
+			anythingReported = true
+		}
+	}
+
+	if !config.allowRedundant {
+		for _, finding := range redundant {
+			fmt.Printf("%s:%d: Rule is redundant.\n", finding.whitelistPath, finding.lineNumber)
+
+			anythingReported = true
+		}
+	}
+
+	matchesNothingReported := 0
+	redundantReported := 0
+
+	if !config.allowEmpty {
+		matchesNothingReported = len(matchesNothing)
+	}
+
+	if !config.allowRedundant {
+		redundantReported = len(redundant)
+	}
+
+	if !config.quietMode {
+		fmt.Fprintf(
+			os.Stderr, "checked %d entries against %d whitelists, %d not allowed, %d matching nothing, %d redundant\n",
+			len(governedPaths), len(allWhitelists), len(violations), matchesNothingReported, redundantReported)
+	}
+
+	return anythingReported
+}
+
+func parseArguments() (Configuration, error) {
+	config := Configuration{
+		rootDirectory:  ".",
+		quietMode:      false,
+		allowEmpty:     false,
+		allowRedundant: false,
+		useGitIgnore:   false,
+	}
+
+	args := os.Args[1:]
+	for argumentIndex := 0; argumentIndex < len(args); argumentIndex++ {
+		switch args[argumentIndex] {
+		case "--root":
+			argumentIndex++
+			if argumentIndex >= len(args) {
+				return config, errors.New("unrecognised argument --root")
+			}
+
+			config.rootDirectory = args[argumentIndex]
+		case "--quiet":
+			config.quietMode = true
+		case "--allow-empty":
+			config.allowEmpty = true
+		case "--allow-redundant-rules":
+			config.allowRedundant = true
+		case "--use-git-ignore":
+			config.useGitIgnore = true
+		default:
+			return config, fmt.Errorf("unrecognised argument %s", args[argumentIndex])
+		}
+	}
+
+	return config, nil
+}
+
+func isRegularFile(path string) bool {
+	fileInfo, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	return fileInfo.Mode().IsRegular()
+}
+
+func listPathsFromGit(rootDirectory string, useGitIgnore bool) ([]string, error) {
+	gitCmd := exec.CommandContext(
+		context.Background(), "git", "-C", rootDirectory, "ls-files", "--cached", "--others", "-z")
+	if useGitIgnore {
+		gitCmd.Args = append(gitCmd.Args, "--exclude-standard")
+	}
+
+	output, err := gitCmd.CombinedOutput()
+	if err != nil {
+		outputStr := string(output)
+		lines := strings.Split(outputStr, "\n")
+		firstLine := ""
+
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if trimmed != "" {
+				firstLine = trimmed
+
+				break
+			}
+		}
+
+		if firstLine != "" {
+			return nil, fmt.Errorf("%s: %s", rootDirectory, firstLine)
+		}
+
+		return nil, fmt.Errorf("%s: git ls-files failed", rootDirectory)
+	}
+
+	var paths []string
+
+	for part := range strings.SplitSeq(string(output), "\x00") {
+		if part != "" {
+			paths = append(paths, part)
+		}
+	}
+
+	sort.Strings(paths)
+
+	return paths, nil
+}
+
+func listPathsByWalking(rootDirectory string) ([]string, error) {
+	var paths []string
+
+	walkErr := filepath.WalkDir(rootDirectory, func(path string, dirent fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if dirent.IsDir() && dirent.Name() == ".git" {
+			return filepath.SkipDir
+		}
+
+		if dirent.IsDir() {
+			return nil
+		}
+
+		relativePath, _ := filepath.Rel(rootDirectory, path)
+		paths = append(paths, filepath.ToSlash(relativePath))
+
+		return nil
+	})
+	if walkErr != nil {
+		return nil, fmt.Errorf("walking %s: %w", rootDirectory, walkErr)
+	}
+
+	sort.Strings(paths)
+
+	return paths, nil
+}
+
+func rejectPathsContainingNewline(paths []string) error {
+	for _, path := range paths {
+		if strings.Contains(path, "\n") {
+			return errors.New("a repository path contains a newline, which this tool cannot report on")
+		}
+	}
+
+	return nil
+}
+
+func gatherGovernedPaths(rootDirectory string, useGitIgnore bool) ([]string, error) {
+	gitDirCmd := exec.CommandContext(context.Background(), "git", "-C", rootDirectory, "rev-parse", "--git-dir")
+
+	gitDirErr := gitDirCmd.Run()
+	if gitDirErr == nil {
+		paths, err := listPathsFromGit(rootDirectory, useGitIgnore)
+		if err != nil {
+			return nil, err
+		}
+
+		err = rejectPathsContainingNewline(paths)
+		if err != nil {
+			return nil, err
+		}
+
+		return paths, nil
+	}
+
+	if useGitIgnore {
+		return nil, fmt.Errorf("--use-git-ignore needs a git repository, and %s is not inside one", rootDirectory)
+	}
+
+	paths, err := listPathsByWalking(rootDirectory)
+	if err != nil {
+		return nil, err
+	}
+
+	err = rejectPathsContainingNewline(paths)
+	if err != nil {
+		return nil, err
+	}
+
+	return paths, nil
+}
+
+func findNestedWhitelists(rootDirectory string, paths []string) []string {
+	var nested []string
+
+	for _, path := range paths {
+		if filepath.Base(path) == whitelistFileName {
+			segments := strings.Split(path, "/")
+			if len(segments) > 1 {
+				whitelistPath := filepath.Join(rootDirectory, path)
+				nested = append(nested, whitelistPath)
+			}
+		}
+	}
+
+	return nested
+}
+
+func loadWhitelist(whitelistPath string, rootDirectory string) (ParsedWhitelist, error) {
+	file, err := os.Open(whitelistPath)
+	if err != nil {
+		return ParsedWhitelist{}, fmt.Errorf("opening %s: %w", whitelistPath, err)
+	}
+	defer func() { _ = file.Close() }()
+
+	var keptLines []lineWithNumber
+
+	scanner := bufio.NewScanner(file)
+
+	lineNum := 0
+	for scanner.Scan() {
+		lineNum++
+
+		line := scanner.Text()
+		if strings.TrimSpace(line) != "" {
+			keptLines = append(keptLines, lineWithNumber{number: lineNum, text: line})
+		}
+	}
+
+	err = validateIndentationAndDepth(keptLines, whitelistPath)
+	if err != nil {
+		return ParsedWhitelist{}, err
+	}
+
+	relativePath, _ := filepath.Rel(rootDirectory, whitelistPath)
+
+	displayPath := filepath.ToSlash(relativePath)
+	if displayPath == whitelistFileName {
+		displayPath = "." + string(filepath.Separator) + whitelistFileName
+		displayPath = filepath.ToSlash(displayPath)
+	}
+
+	prefix := ""
+
+	if displayPath != filepath.ToSlash(whitelistFileName) {
+		dir := filepath.Dir(displayPath)
+		if dir != "." {
+			prefix = filepath.ToSlash(dir) + "/"
+		}
+	}
+
+	rules, err := parseWhitelistRules(keptLines, whitelistPath)
+	if err != nil {
+		return ParsedWhitelist{}, err
+	}
+
+	return ParsedWhitelist{
+		filePath: displayPath,
+		prefix:   prefix,
+		rules:    rules,
+	}, nil
+}
+
+type lineWithNumber struct {
+	number int
+	text   string
+}
+
+func countLeadingSpaces(line string) int {
+	count := 0
+
+	for _, ch := range line {
+		if ch == ' ' {
+			count++
+		} else {
+			break
+		}
+	}
+
+	return count
+}
+
+func rejectTabs(keptLines []lineWithNumber, whitelistPath string) error {
+	for _, lwn := range keptLines {
+		if strings.Contains(lwn.text, "\t") {
+			return fmt.Errorf("%s: line %d: tabs are not allowed", whitelistPath, lwn.number)
+		}
+	}
+
+	return nil
+}
+
+func validateIndentationAndDepth(keptLines []lineWithNumber, whitelistPath string) error {
+	for _, lwn := range keptLines {
+		leadingSpaces := countLeadingSpaces(lwn.text)
+		if leadingSpaces%indentationWidth != 0 {
+			return fmt.Errorf(
+				"Invalid indentation on line %d: found %d, expected a multiple of 4.", lwn.number, leadingSpaces)
+		}
+	}
+
+	for entryIndex, keptLine := range keptLines {
+		leadingSpaces := countLeadingSpaces(keptLine.text)
+		depth := leadingSpaces / indentationWidth
+
+		if depth > 0 {
+			prevDepth := -1
+
+			for j := entryIndex - 1; j >= 0; j-- {
+				prevLine := keptLines[j]
+				prevLeadingSpaces := countLeadingSpaces(prevLine.text)
+
+				prevDepth = prevLeadingSpaces / indentationWidth
+				if prevDepth >= 0 {
+					break
+				}
+			}
+
+			if depth > prevDepth+1 {
+				return fmt.Errorf(
+					"%s: line %d: indented more than one level deeper than the entry above", whitelistPath, keptLine.number)
+			}
+		}
+	}
+
+	return nil
+}
+
+func parseEntryName(lineText string, lineNumber int, whitelistPath string) (string, bool, error) {
+	trimmedLine := strings.TrimSpace(lineText)
+
+	isDirectory := strings.HasSuffix(trimmedLine, "/")
+	if isDirectory {
+		trimmedLine = strings.TrimSuffix(trimmedLine, "/")
+	}
+
+	entryNameErr := validateEntryName(trimmedLine, lineNumber, whitelistPath)
+	if entryNameErr != nil {
+		return "", false, entryNameErr
+	}
+
+	return trimmedLine, isDirectory, nil
+}
+
+func validateEntryName(entryName string, lineNumber int, whitelistPath string) error {
+	if entryName == "" {
+		return fmt.Errorf("%s: line %d: entry has no name", whitelistPath, lineNumber)
+	}
+
+	if strings.Contains(entryName, "/") {
+		return fmt.Errorf("%s: line %d: a name may not contain a slash", whitelistPath, lineNumber)
+	}
+
+	if strings.Contains(entryName, ":") {
+		return fmt.Errorf(
+			"%s: line %d: a name may not contain a colon; entries are plain names, not mapping keys",
+			whitelistPath, lineNumber)
+	}
+
+	return nil
+}
+
+func hasChildEntries(keptLines []lineWithNumber, entryIndex int, depth int) bool {
+	if entryIndex+1 < len(keptLines) {
+		nextLine := keptLines[entryIndex+1]
+		nextLeadingSpaces := countLeadingSpaces(nextLine.text)
+
+		nextDepth := nextLeadingSpaces / indentationWidth
+		if nextDepth > depth {
+			return true
+		}
+	}
+
+	return false
+}
+
+func parseWhitelistRules(keptLines []lineWithNumber, whitelistPath string) ([]WhitelistRule, error) {
+	var rules []WhitelistRule
+
+	ancestry := make(map[int]ancestorEntry)
+
+	err := rejectTabs(keptLines, whitelistPath)
+	if err != nil {
+		return nil, err
+	}
+
+	for entryIndex, keptLine := range keptLines {
+		leadingSpaces := countLeadingSpaces(keptLine.text)
+		depth := leadingSpaces / indentationWidth
+
+		trimmedLine, isDirectory, entryNameErr := parseEntryName(keptLine.text, keptLine.number, whitelistPath)
+		if entryNameErr != nil {
+			return nil, entryNameErr
+		}
+
+		hasChildren := hasChildEntries(keptLines, entryIndex, depth)
+
+		if depth > 0 {
+			parentEntry, parentExists := ancestry[depth-1]
+			if !parentExists {
+				return nil, fmt.Errorf("%s: line %d: missing parent entry", whitelistPath, keptLine.number)
+			}
+
+			parentErr := validateParentEntry(parentEntry.name, parentEntry.isDirectory, keptLine.number, whitelistPath)
+			if parentErr != nil {
+				return nil, parentErr
+			}
+		}
+
+		if hasChildren {
+			ancestry[depth] = ancestorEntry{name: trimmedLine, isDirectory: isDirectory}
+		} else {
+			if isDirectory {
+				return nil, fmt.Errorf("Invalid directory on line %d: expected at least one child", keptLine.number)
+			}
+
+			segments := buildRuleSegments(ancestry, depth, trimmedLine)
+
+			displayPattern := strings.Join(segments, "/")
+
+			regex, regexErr := buildRuleRegex(segments)
+			if regexErr != nil {
+				return nil, fmt.Errorf("%s: cannot compile rules", whitelistPath)
+			}
+
+			rules = append(rules, WhitelistRule{
+				segments:       segments,
+				lineNumber:     keptLine.number,
+				displayPattern: displayPattern,
+				isDirectory:    isDirectory,
+				regex:          regex,
+				credited:       false,
+			})
+		}
+	}
+
+	return rules, nil
+}
+
+func validateParentEntry(parentName string, parentIsDirectory bool, lineNumber int, whitelistPath string) error {
+	if parentName == "**" {
+		return fmt.Errorf("%s: line %d: ** cannot have children", whitelistPath, lineNumber)
+	}
+
+	if !parentIsDirectory {
+		return fmt.Errorf(
+			"%s: line %d: %s is a file and cannot have children", whitelistPath, lineNumber, parentName)
+	}
+
+	return nil
+}
+
+func buildRuleSegments(ancestry map[int]ancestorEntry, depth int, entryName string) []string {
+	segments := make([]string, 0, depth+1)
+	for d := range depth {
+		if ancestor, exists := ancestry[d]; exists {
+			segments = append(segments, ancestor.name)
+		}
+	}
+
+	segments = append(segments, entryName)
+
+	return segments
+}
+
+type ancestorEntry struct {
+	name        string
+	isDirectory bool
+}
+
+func buildRuleRegex(segments []string) (*regexp.Regexp, error) {
+	var translated []string
+
+	for idx, segment := range segments {
+		isFinal := (idx == len(segments)-1)
+		if isFinal && segment == "**" {
+			translated = append(translated, ".+")
+		} else {
+			translated = append(translated, translateSegment(segment))
+		}
+	}
+
+	pattern := "^" + strings.Join(translated, "/") + "$"
+
+	compiled, compileErr := regexp.Compile(pattern)
+	if compileErr != nil {
+		return nil, fmt.Errorf("compiling %s: %w", pattern, compileErr)
+	}
+
+	return compiled, nil
+}
+
+func translateSegment(segment string) string {
+	var result strings.Builder
+
+	for _, patternCharacter := range segment {
+		switch patternCharacter {
+		case '*':
+			result.WriteString("[^/]*")
+		case '?':
+			result.WriteString("[^/]")
+		default:
+			result.WriteString(regexp.QuoteMeta(string(patternCharacter)))
+		}
+	}
+
+	return result.String()
+}
+
+type Finding struct {
+	whitelistPath  string
+	lineNumber     int
+	displayPattern string
+}
+
+func compileCombinedRegexes(allWhitelists []ParsedWhitelist) []*regexp.Regexp {
+	combinedRegexes := make([]*regexp.Regexp, len(allWhitelists))
+	for whitelistIndex, whitelist := range allWhitelists {
+		combinedRegex, compileErr := regexp.Compile(buildCombinedRegex(whitelist.rules))
+		if compileErr != nil {
+			fmt.Fprintf(os.Stderr, "%s: cannot compile rules\n", whitelist.filePath)
+			os.Exit(exitCodeUsageError)
+		}
+
+		combinedRegexes[whitelistIndex] = combinedRegex
+	}
+
+	return combinedRegexes
+}
+
+func classifyUncreditedRules(allWhitelists []ParsedWhitelist, governedPaths []string) ([]Finding, []Finding) {
+	var (
+		matchesNothing []Finding
+		redundant      []Finding
+	)
+
+	for _, whitelist := range allWhitelists {
+		for _, rule := range whitelist.rules {
+			if !rule.credited {
+				matchesAny := ruleMatchesAnyGovernedPath(rule, whitelist, governedPaths)
+
+				if !matchesAny {
+					matchesNothing = append(matchesNothing, Finding{
+						whitelistPath:  whitelist.filePath,
+						lineNumber:     rule.lineNumber,
+						displayPattern: rule.displayPattern,
+					})
+				} else {
+					redundant = append(redundant, Finding{
+						whitelistPath:  whitelist.filePath,
+						lineNumber:     rule.lineNumber,
+						displayPattern: rule.displayPattern,
+					})
+				}
+			}
+		}
+	}
+
+	return matchesNothing, redundant
+}
+
+func ruleMatchesAnyGovernedPath(rule WhitelistRule, whitelist ParsedWhitelist, governedPaths []string) bool {
+	for _, path := range governedPaths {
+		if strings.HasPrefix(path, whitelist.prefix) && len(path) > len(whitelist.prefix) {
+			governedPath := path[len(whitelist.prefix):]
+			if rule.regex.MatchString(governedPath) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func validateGovernedPaths(governedPaths []string, allWhitelists []ParsedWhitelist) ([]string, []Finding, []Finding) {
+	var violations []string
+
+	combinedRegexes := compileCombinedRegexes(allWhitelists)
+
+	for _, path := range governedPaths {
+		pathSatisfiesAll := pathSatisfiesEveryWhitelist(path, allWhitelists, combinedRegexes)
+		if !pathSatisfiesAll {
+			violations = append(violations, path+": not allowed by the whitelist")
+		}
+	}
+
+	matchesNothing, redundant := classifyUncreditedRules(allWhitelists, governedPaths)
+
+	return violations, matchesNothing, redundant
+}
+
+func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, combinedRegexes []*regexp.Regexp) bool {
+	governingCount := 0
+	satisfiedCount := 0
+
+	for whitelistIndex, whitelist := range allWhitelists {
+		if !strings.HasPrefix(path, whitelist.prefix) || len(path) <= len(whitelist.prefix) {
+			continue
+		}
+
+		governingCount++
+
+		governedPath := path[len(whitelist.prefix):]
+
+		matches := combinedRegexes[whitelistIndex].FindStringSubmatchIndex(governedPath)
+		if matches == nil {
+			continue
+		}
+
+		satisfiedCount++
+
+		for ruleIndex := range whitelist.rules {
+			groupIndex := submatchStride * (ruleIndex + 1)
+			if groupIndex < len(matches) && matches[groupIndex] >= 0 {
+				allWhitelists[whitelistIndex].rules[ruleIndex].credited = true
+
+				break
+			}
+		}
+	}
+
+	if governingCount == 0 {
+		return true
+	}
+
+	return satisfiedCount == governingCount
+}
+
+func buildCombinedRegex(rules []WhitelistRule) string {
+	parts := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		pattern := rule.regex.String()
+		pattern = strings.TrimPrefix(pattern, "^")
+		pattern = strings.TrimSuffix(pattern, "$")
+		parts = append(parts, "("+pattern+")")
+	}
+
+	return "^(?:" + strings.Join(parts, "|") + ")$"
+}

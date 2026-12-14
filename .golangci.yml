@@ -1,0 +1,22 @@
+version: "2"
+
+linters:
+  default: all
+  disable:
+    - wsl
+    - gomodguard
+    - exhaustruct
+    - forbidigo
+    - err113
+    - gosec
+  settings:
+    revive:
+      rules:
+        - name: package-comments
+          disabled: true
+        - name: error-strings
+          disabled: true
+    staticcheck:
+      checks:
+        - all
+        - -ST1005
