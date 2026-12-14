@@ -1,6 +1,7 @@
 .file-whitelist
 .gitignore
 .golangci.yml
+LICENSE
 action.yml
 go.mod
 main.go
