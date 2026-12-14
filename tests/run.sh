@@ -265,7 +265,7 @@ end_test
 
 begin_test "allow empty suppresses rules that match no file"
 write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
-run_whitelist --allow-empty
+run_whitelist --allow-empty-rules
 assert_exit_code 0
 end_test
 
@@ -435,7 +435,7 @@ end_test
 
 begin_test "allow empty does not suppress a redundant rule"
 write_redundant_fixture
-run_whitelist --allow-empty
+run_whitelist --allow-empty-rules
 assert_exit_and_stdout_contains 1 ".file-whitelist:3: Rule is redundant."
 end_test
 

@@ -23,11 +23,11 @@ const (
 )
 
 type Configuration struct {
-	rootDirectory  string
-	quietMode      bool
-	allowEmpty     bool
-	allowRedundant bool
-	useGitIgnore   bool
+	rootDirectory   string
+	quietMode       bool
+	allowEmptyRules bool
+	allowRedundant  bool
+	useGitIgnore    bool
 }
 
 type WhitelistRule struct {
@@ -148,7 +148,7 @@ func printFindings(
 		anythingReported = true
 	}
 
-	if !config.allowEmpty {
+	if !config.allowEmptyRules {
 		for _, finding := range matchesNothing {
 			fmt.Printf("%s:%d: %s matches nothing\n", finding.whitelistPath, finding.lineNumber, finding.displayPattern)
 
@@ -167,7 +167,7 @@ func printFindings(
 	matchesNothingReported := 0
 	redundantReported := 0
 
-	if !config.allowEmpty {
+	if !config.allowEmptyRules {
 		matchesNothingReported = len(matchesNothing)
 	}
 
@@ -186,11 +186,11 @@ func printFindings(
 
 func parseArguments() (Configuration, error) {
 	config := Configuration{
-		rootDirectory:  ".",
-		quietMode:      false,
-		allowEmpty:     false,
-		allowRedundant: false,
-		useGitIgnore:   false,
+		rootDirectory:   ".",
+		quietMode:       false,
+		allowEmptyRules: false,
+		allowRedundant:  false,
+		useGitIgnore:    false,
 	}
 
 	args := os.Args[1:]
@@ -205,8 +205,8 @@ func parseArguments() (Configuration, error) {
 			config.rootDirectory = args[argumentIndex]
 		case "--quiet":
 			config.quietMode = true
-		case "--allow-empty":
-			config.allowEmpty = true
+		case "--allow-empty-rules":
+			config.allowEmptyRules = true
 		case "--allow-redundant-rules":
 			config.allowRedundant = true
 		case "--use-git-ignore":

@@ -27,6 +27,7 @@ jobs:
         uses: bartmichels/no-comment@v0.0.2
         with:
           allow: .file-whitelist
+          unchecked-extensions: mod
 
       - name: lint
         uses: golangci/golangci-lint-action@v8
