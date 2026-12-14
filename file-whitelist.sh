@@ -223,12 +223,11 @@ flatten_whitelist() {
 check_whitelist() {
   local whitelist_path="$1"
   local directory_prefix="$2"
-  local whitelist_index="$3"
 
-  local rules_path="$working_directory/rules.$whitelist_index"
-  local governed_path="$working_directory/governed.$whitelist_index"
-  local regexes_path="$working_directory/regexes.$whitelist_index"
-  local unmatched_path="$working_directory/unmatched.$whitelist_index"
+  local rules_path="$working_directory/rules"
+  local governed_path="$working_directory/governed"
+  local regexes_path="$working_directory/regexes"
+  local unmatched_path="$working_directory/unmatched"
 
   : > "$rules_path"
   flatten_whitelist "$root_directory/$whitelist_path" "$rules_path"
@@ -270,7 +269,7 @@ awk -v name="$WHITELIST_FILE_NAME" '
 whitelist_index=0
 while IFS=$'\t' read -r whitelist_path directory_prefix; do
   whitelist_index=$(( whitelist_index + 1 ))
-  check_whitelist "$whitelist_path" "$directory_prefix" "$whitelist_index"
+  check_whitelist "$whitelist_path" "$directory_prefix"
 done < "$whitelists_file"
 
 sorted_violations="$working_directory/violations.sorted"

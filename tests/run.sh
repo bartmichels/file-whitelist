@@ -382,6 +382,40 @@ run_whitelist_without_git --use-git-ignore
 assert_exit_and_stderr_contains 2 "--use-git-ignore needs a git repository"
 end_test
 
+write_three_depth_fixture() {
+    write_file ".file-whitelist" $'.file-whitelist\nalpha/\n    .file-whitelist\n    *.py\n    beta/\n        .file-whitelist\n        *.txt\n'
+    write_file "alpha/.file-whitelist" $'.file-whitelist\nkept.py\nbeta/\n    .file-whitelist\n    *.txt\n'
+    write_file "alpha/beta/.file-whitelist" $'.file-whitelist\nnotes.txt\n'
+    write_file "alpha/kept.py" $'value = 1\n'
+    write_file "alpha/rejected.py" $'value = 1\n'
+    write_file "alpha/beta/notes.txt" $'text\n'
+    write_file "alpha/beta/stray.txt" $'text\n'
+}
+
+begin_test "a middle whitelist rejects its own stray with three in play"
+write_three_depth_fixture
+run_whitelist
+assert_exit_and_stdout_contains 1 "alpha/rejected.py: not allowed by the whitelist"
+end_test
+
+begin_test "the deepest whitelist rejects its own stray with three in play"
+write_three_depth_fixture
+run_whitelist
+assert_exit_and_stdout_contains 1 "alpha/beta/stray.txt: not allowed by the whitelist"
+end_test
+
+begin_test "a file allowed by every whitelist above it is not reported"
+write_three_depth_fixture
+run_whitelist
+assert_exit_and_stdout_lacks 1 "alpha/kept.py"
+end_test
+
+begin_test "three whitelists are all counted"
+write_three_depth_fixture
+run_whitelist
+assert_exit_and_stderr_contains 1 "3 whitelists"
+end_test
+
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
 if (( tests_failed > 0 )); then
     exit 1
