@@ -263,9 +263,9 @@ run_whitelist
 assert_exit_and_stdout_contains 1 ".file-whitelist:2: justfile matches nothing"
 end_test
 
-begin_test "allow empty suppresses rules that match no file"
+begin_test "allow zero match rules suppresses rules that match no file"
 write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
-run_whitelist --allow-empty-rules
+run_whitelist --allow-zero-match-rules
 assert_exit_code 0
 end_test
 
@@ -433,9 +433,9 @@ run_whitelist --allow-redundant-rules
 assert_exit_code 0
 end_test
 
-begin_test "allow empty does not suppress a redundant rule"
+begin_test "allow zero match rules does not suppress a redundant rule"
 write_redundant_fixture
-run_whitelist --allow-empty-rules
+run_whitelist --allow-zero-match-rules
 assert_exit_and_stdout_contains 1 ".file-whitelist:3: Rule is redundant."
 end_test
 
