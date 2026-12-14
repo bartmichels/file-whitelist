@@ -2,6 +2,7 @@
 .gitignore
 .golangci.yml
 LICENSE
+README.md
 action.yml
 go.mod
 main.go
