@@ -16,13 +16,12 @@ import (
 )
 
 const (
-	whitelistFileName      = ".file-whitelist"
-	indentationWidth       = 4
-	submatchStride         = 2
-	exitCodeFindings       = 1
-	exitCodeUsageError     = 2
-	supportThreshold       = 2
-	subtreeLineBudget      = 12
+	whitelistFileName        = ".file-whitelist"
+	indentationWidth         = 4
+	exitCodeFindings         = 1
+	exitCodeUsageError       = 2
+	supportThreshold         = 2
+	subtreeLineBudget        = 12
 	whitelistFilePermissions = 0o644
 )
 
@@ -45,9 +44,10 @@ type WhitelistRule struct {
 }
 
 type ParsedWhitelist struct {
-	filePath string
-	prefix   string
-	rules    []WhitelistRule
+	filePath            string
+	prefix              string
+	rules               []WhitelistRule
+	uncreditedRuleCount int
 }
 
 func main() {
@@ -443,9 +443,10 @@ func loadWhitelist(whitelistPath string, rootDirectory string) (ParsedWhitelist,
 	}
 
 	return ParsedWhitelist{
-		filePath: displayPath,
-		prefix:   prefix,
-		rules:    rules,
+		filePath:            displayPath,
+		prefix:              prefix,
+		rules:               rules,
+		uncreditedRuleCount: len(rules),
 	}, nil
 }
 
@@ -819,20 +820,14 @@ func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, c
 
 		governedPath := path[len(whitelist.prefix):]
 
-		matches := combinedRegexes[whitelistIndex].FindStringSubmatchIndex(governedPath)
-		if matches == nil {
+		if !combinedRegexes[whitelistIndex].MatchString(governedPath) {
 			continue
 		}
 
 		satisfiedCount++
 
-		for ruleIndex := range whitelist.rules {
-			groupIndex := submatchStride * (ruleIndex + 1)
-			if groupIndex < len(matches) && matches[groupIndex] >= 0 {
-				allWhitelists[whitelistIndex].rules[ruleIndex].credited = true
-
-				break
-			}
+		if allWhitelists[whitelistIndex].uncreditedRuleCount > 0 {
+			creditFirstMatchingRule(&allWhitelists[whitelistIndex], governedPath)
 		}
 	}
 
@@ -841,6 +836,21 @@ func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, c
 	}
 
 	return satisfiedCount == governingCount
+}
+
+func creditFirstMatchingRule(whitelist *ParsedWhitelist, governedPath string) {
+	for ruleIndex := range whitelist.rules {
+		if !whitelist.rules[ruleIndex].regex.MatchString(governedPath) {
+			continue
+		}
+
+		if !whitelist.rules[ruleIndex].credited {
+			whitelist.rules[ruleIndex].credited = true
+			whitelist.uncreditedRuleCount--
+		}
+
+		return
+	}
 }
 
 func buildCombinedRegex(rules []WhitelistRule) string {

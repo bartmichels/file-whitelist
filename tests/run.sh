@@ -676,6 +676,26 @@ run_whitelist
 assert_exit_code 0
 end_test
 
+begin_test "every rule is credited when the last rule is the only one matching the last file"
+write_file ".file-whitelist" $'.file-whitelist\nalpha.txt\nbeta.txt\ngamma.txt\ndelta.txt\nomega.txt\n'
+write_file "alpha.txt" "a"
+write_file "beta.txt" "b"
+write_file "gamma.txt" "g"
+write_file "delta.txt" "d"
+write_file "omega.txt" "o"
+run_whitelist
+assert_exit_and_stdout_lacks 0 "matches nothing"
+end_test
+
+begin_test "a rule is still credited after every other rule already matched"
+write_file ".file-whitelist" $'.file-whitelist\n*.txt\nlate.md\n'
+write_file "early.txt" "e"
+write_file "other.txt" "o"
+write_file "late.md" "l"
+run_whitelist
+assert_exit_and_stdout_lacks 0 "late.md matches nothing"
+end_test
+
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
 if (( tests_failed > 0 )); then
     exit 1
