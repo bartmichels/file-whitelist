@@ -502,8 +502,22 @@ func validateEntryName(entryName string, lineNumber int, whitelistPath string) e
 		return fmt.Errorf("%s: line %d: entry has no name", whitelistPath, lineNumber)
 	}
 
-	if strings.Contains(entryName, "/") {
-		return fmt.Errorf("%s: line %d: a name may not contain a slash", whitelistPath, lineNumber)
+	if strings.HasPrefix(entryName, "/") {
+		return fmt.Errorf("%s: line %d: a name may not start with a slash", whitelistPath, lineNumber)
+	}
+
+	if strings.Contains(entryName, "//") {
+		return fmt.Errorf("%s: line %d: a name may not contain an empty path segment", whitelistPath, lineNumber)
+	}
+
+	if strings.HasSuffix(entryName, "/") {
+		return fmt.Errorf("%s: line %d: a name may not end with a slash", whitelistPath, lineNumber)
+	}
+
+	for component := range strings.SplitSeq(entryName, "/") {
+		if component == "." || component == ".." {
+			return fmt.Errorf("%s: line %d: a name may not contain . or .. as a path segment", whitelistPath, lineNumber)
+		}
 	}
 
 	if strings.Contains(entryName, ":") {
@@ -605,15 +619,21 @@ func validateParentEntry(parentName string, parentIsDirectory bool, lineNumber i
 	return nil
 }
 
+func appendPathComponents(segments []string, path string) []string {
+	components := strings.Split(path, "/")
+
+	return append(segments, components...)
+}
+
 func buildRuleSegments(ancestry map[int]ancestorEntry, depth int, entryName string) []string {
 	segments := make([]string, 0, depth+1)
 	for d := range depth {
 		if ancestor, exists := ancestry[d]; exists {
-			segments = append(segments, ancestor.name)
+			segments = appendPathComponents(segments, ancestor.name)
 		}
 	}
 
-	segments = append(segments, entryName)
+	segments = appendPathComponents(segments, entryName)
 
 	return segments
 }
@@ -624,18 +644,27 @@ type ancestorEntry struct {
 }
 
 func buildRuleRegex(segments []string) (*regexp.Regexp, error) {
-	var translated []string
+	var patternBuilder strings.Builder
 
-	for idx, segment := range segments {
-		isFinal := (idx == len(segments)-1)
-		if isFinal && segment == "**" {
-			translated = append(translated, ".+")
+	for segmentIndex, segment := range segments {
+		isFinal := (segmentIndex == len(segments)-1)
+
+		if segment == "**" {
+			if isFinal {
+				patternBuilder.WriteString(".+")
+			} else {
+				patternBuilder.WriteString("(?:[^/]+/)*")
+			}
 		} else {
-			translated = append(translated, translateSegment(segment))
+			patternBuilder.WriteString(translateSegment(segment))
+
+			if !isFinal {
+				patternBuilder.WriteString("/")
+			}
 		}
 	}
 
-	pattern := "^" + strings.Join(translated, "/") + "$"
+	pattern := "^" + patternBuilder.String() + "$"
 
 	compiled, compileErr := regexp.Compile(pattern)
 	if compileErr != nil {

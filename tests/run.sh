@@ -211,10 +211,92 @@ run_whitelist
 assert_exit_and_stderr_contains 2 "indented more than one level deeper"
 end_test
 
-begin_test "a name containing a slash is rejected"
-write_file ".file-whitelist" $'tests/deep/\n'
+begin_test "a slash in a name stands in for nesting"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/main/java/com/\n    Service.java\n'
+write_file "src/main/java/com/Service.java" ""
 run_whitelist
-assert_exit_and_stderr_contains 2 "a name may not contain a slash"
+assert_exit_code 0
+end_test
+
+begin_test "a slashed name and the nested form describe the same tree"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    main/\n        Service.java\n'
+write_file "src/main/Service.java" ""
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a name may not start with a slash"
+write_file ".file-whitelist" $'/tests/\n    deep.sh\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not start with a slash"
+end_test
+
+begin_test "a name may not contain an empty path segment"
+write_file ".file-whitelist" $'tests//deep/\n    file.sh\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not contain an empty path segment"
+end_test
+
+begin_test "a name may not contain a dot dot path segment"
+write_file ".file-whitelist" $'tests/../escaped/\n    file.sh\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not contain . or .. as a path segment"
+end_test
+
+begin_test "a name may not contain a single dot path segment"
+write_file ".file-whitelist" $'tests/./here/\n    file.sh\n'
+run_whitelist
+assert_exit_and_stderr_contains 2 "a name may not contain . or .. as a path segment"
+end_test
+
+begin_test "anything below a slashed name still accepts a whole subtree"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/main/\n    **\n'
+write_file "src/main/java/com/Service.java" ""
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a star segment crosses no directory boundary"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    *.java\n'
+write_file "src/nested/Service.java" ""
+run_whitelist
+assert_exit_and_stdout_contains 1 "src/nested/Service.java: not allowed by the whitelist"
+end_test
+
+begin_test "anything below matches a file directly inside the directory"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    **/*.java\n'
+write_file "src/Service.java" ""
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "anything below matches a file nested several levels down"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    **/*.java\n'
+write_file "src/main/java/com/Service.java" ""
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "anything below respects the extension it precedes"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    **/*.java\n'
+write_file "src/main/notes.txt" ""
+run_whitelist
+assert_exit_and_stdout_contains 1 "src/main/notes.txt: not allowed by the whitelist"
+end_test
+
+begin_test "a leading anything below matches at the root"
+write_file ".file-whitelist" $'.file-whitelist\n**/*.java\n'
+write_file "Service.java" ""
+write_file "src/main/Other.java" ""
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "doubled stars inside a segment behave as one star"
+write_file ".file-whitelist" $'.file-whitelist\nsrc/\n    **.java\n'
+write_file "src/nested/Service.java" ""
+run_whitelist
+assert_exit_and_stdout_contains 1 "src/nested/Service.java: not allowed by the whitelist"
 end_test
 
 begin_test "a name containing a colon is rejected"
