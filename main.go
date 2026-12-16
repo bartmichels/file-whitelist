@@ -10,16 +10,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
 
 const (
-	whitelistFileName  = ".file-whitelist"
-	indentationWidth   = 4
-	submatchStride     = 2
-	exitCodeFindings   = 1
-	exitCodeUsageError = 2
+	whitelistFileName      = ".file-whitelist"
+	indentationWidth       = 4
+	submatchStride         = 2
+	exitCodeFindings       = 1
+	exitCodeUsageError     = 2
+	supportThreshold       = 2
+	subtreeLineBudget      = 12
+	whitelistFilePermissions = 0o644
 )
 
 type Configuration struct {
@@ -28,6 +32,7 @@ type Configuration struct {
 	allowZeroMatchRules bool
 	allowRedundant      bool
 	useGitIgnore        bool
+	initialiseMode      bool
 }
 
 type WhitelistRule struct {
@@ -50,6 +55,12 @@ func main() {
 	if parseErr != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", parseErr)
 		os.Exit(exitCodeUsageError)
+	}
+
+	if config.initialiseMode {
+		initCommand(config)
+
+		return
 	}
 
 	rootWhitelistPath := filepath.Join(config.rootDirectory, whitelistFileName)
@@ -184,6 +195,32 @@ func printFindings(
 	return anythingReported
 }
 
+func applyArgument(config *Configuration, args []string, argumentIndex int) (int, error) {
+	argument := args[argumentIndex]
+
+	switch argument {
+	case "--root":
+		argumentIndex++
+		if argumentIndex >= len(args) {
+			return argumentIndex, errors.New("unrecognised argument --root")
+		}
+
+		config.rootDirectory = args[argumentIndex]
+	case "--quiet":
+		config.quietMode = true
+	case "--allow-zero-match-rules":
+		config.allowZeroMatchRules = true
+	case "--allow-redundant-rules":
+		config.allowRedundant = true
+	case "--use-git-ignore":
+		config.useGitIgnore = true
+	default:
+		return argumentIndex, fmt.Errorf("unrecognised argument %s", argument)
+	}
+
+	return argumentIndex, nil
+}
+
 func parseArguments() (Configuration, error) {
 	config := Configuration{
 		rootDirectory:       ".",
@@ -191,29 +228,25 @@ func parseArguments() (Configuration, error) {
 		allowZeroMatchRules: false,
 		allowRedundant:      false,
 		useGitIgnore:        false,
+		initialiseMode:      false,
 	}
 
 	args := os.Args[1:]
 	for argumentIndex := 0; argumentIndex < len(args); argumentIndex++ {
-		switch args[argumentIndex] {
-		case "--root":
-			argumentIndex++
-			if argumentIndex >= len(args) {
-				return config, errors.New("unrecognised argument --root")
-			}
+		argument := args[argumentIndex]
 
-			config.rootDirectory = args[argumentIndex]
-		case "--quiet":
-			config.quietMode = true
-		case "--allow-zero-match-rules":
-			config.allowZeroMatchRules = true
-		case "--allow-redundant-rules":
-			config.allowRedundant = true
-		case "--use-git-ignore":
-			config.useGitIgnore = true
-		default:
-			return config, fmt.Errorf("unrecognised argument %s", args[argumentIndex])
+		if argumentIndex == 0 && argument == "init" {
+			config.initialiseMode = true
+
+			continue
 		}
+
+		newIndex, applyErr := applyArgument(&config, args, argumentIndex)
+		if applyErr != nil {
+			return config, applyErr
+		}
+
+		argumentIndex = newIndex
 	}
 
 	return config, nil
@@ -820,4 +853,273 @@ func buildCombinedRegex(rules []WhitelistRule) string {
 	}
 
 	return "^(?:" + strings.Join(parts, "|") + ")$"
+}
+
+type DirectoryNode struct {
+	files          []string
+	subdirectories map[string]*DirectoryNode
+}
+
+func extensionOf(fileName string) string {
+	dotIndex := strings.LastIndexByte(fileName, '.')
+	if dotIndex <= 0 {
+		return ""
+	}
+
+	return fileName[dotIndex:]
+}
+
+func buildTree(paths []string) *DirectoryNode {
+	root := &DirectoryNode{
+		files:          []string{},
+		subdirectories: make(map[string]*DirectoryNode),
+	}
+
+	augmentedPaths := paths
+
+	if !slices.Contains(paths, whitelistFileName) {
+		augmentedPaths = append(append([]string{}, paths...), whitelistFileName)
+		sort.Strings(augmentedPaths)
+	}
+
+	for _, path := range augmentedPaths {
+		segments := strings.Split(path, "/")
+
+		node := root
+		for _, segment := range segments[:len(segments)-1] {
+			if node.subdirectories[segment] == nil {
+				node.subdirectories[segment] = &DirectoryNode{
+					files:          []string{},
+					subdirectories: make(map[string]*DirectoryNode),
+				}
+			}
+
+			node = node.subdirectories[segment]
+		}
+
+		node.files = append(node.files, segments[len(segments)-1])
+	}
+
+	return root
+}
+
+func everyFileBelow(node *DirectoryNode) []string {
+	result := make([]string, 0, len(node.files))
+	result = append(result, node.files...)
+
+	for _, child := range node.subdirectories {
+		result = append(result, everyFileBelow(child)...)
+	}
+
+	return result
+}
+
+func directoriesBelow(node *DirectoryNode) int {
+	count := 0
+	if len(node.files) > 0 {
+		count = 1
+	}
+
+	for _, child := range node.subdirectories {
+		count += directoriesBelow(child)
+	}
+
+	return count
+}
+
+func uniformExtensionBelow(node *DirectoryNode) string {
+	extensionSet := make(map[string]bool)
+
+	allFiles := everyFileBelow(node)
+	for _, fileName := range allFiles {
+		ext := extensionOf(fileName)
+		extensionSet[ext] = true
+	}
+
+	if len(extensionSet) == 1 {
+		for ext := range extensionSet {
+			return ext
+		}
+	}
+
+	return ""
+}
+
+func patternsForDirectory(node *DirectoryNode) []string {
+	extensionMap := make(map[string][]string)
+
+	for _, fileName := range node.files {
+		ext := extensionOf(fileName)
+		extensionMap[ext] = append(extensionMap[ext], fileName)
+	}
+
+	var patterns []string
+
+	for ext, names := range extensionMap {
+		if ext != "" && len(names) >= supportThreshold {
+			patterns = append(patterns, "*"+ext)
+		} else {
+			patterns = append(patterns, names...)
+		}
+	}
+
+	sort.Strings(patterns)
+
+	return patterns
+}
+
+func renderSubdirectory(node *DirectoryNode, subdirectoryName string, depth int, lines *[]string) {
+	indent := strings.Repeat(" ", depth*indentationWidth)
+	child := node.subdirectories[subdirectoryName]
+	collapsed := []string{subdirectoryName}
+
+	for len(child.files) == 0 && len(child.subdirectories) == 1 {
+		var onlyChild string
+		for name := range child.subdirectories {
+			onlyChild = name
+
+			break
+		}
+
+		collapsed = append(collapsed, onlyChild)
+		child = child.subdirectories[onlyChild]
+	}
+
+	shared := uniformExtensionBelow(child)
+	if shared != "" && directoriesBelow(child) >= supportThreshold {
+		*lines = append(*lines, indent+strings.Join(collapsed, "/")+"/")
+		*lines = append(*lines, indent+strings.Repeat(" ", indentationWidth)+"**/*"+shared)
+
+		return
+	}
+
+	if len(child.subdirectories) > 0 {
+		cost := enumeratedCost(child)
+
+		generalised := generalisedRules(child)
+		if cost > subtreeLineBudget && len(generalised) < cost {
+			*lines = append(*lines, indent+strings.Join(collapsed, "/")+"/")
+			for _, rule := range generalised {
+				*lines = append(*lines, indent+strings.Repeat(" ", indentationWidth)+rule)
+			}
+
+			return
+		}
+	}
+
+	*lines = append(*lines, indent+strings.Join(collapsed, "/")+"/")
+	render(child, depth+1, lines)
+}
+
+func render(node *DirectoryNode, depth int, lines *[]string) {
+	indent := strings.Repeat(" ", depth*indentationWidth)
+	for _, pattern := range patternsForDirectory(node) {
+		*lines = append(*lines, indent+pattern)
+	}
+
+	subdirNames := make([]string, 0, len(node.subdirectories))
+	for name := range node.subdirectories {
+		subdirNames = append(subdirNames, name)
+	}
+
+	sort.Strings(subdirNames)
+
+	for _, subdirName := range subdirNames {
+		renderSubdirectory(node, subdirName, depth, lines)
+	}
+}
+
+func generalisedRules(node *DirectoryNode) []string {
+	extensions := make(map[string]bool)
+	bare := make(map[string]bool)
+
+	allFiles := everyFileBelow(node)
+	for _, fileName := range allFiles {
+		ext := extensionOf(fileName)
+		if ext == "" {
+			bare[fileName] = true
+		} else {
+			extensions[ext] = true
+		}
+	}
+
+	var extensionRules []string
+	for ext := range extensions {
+		extensionRules = append(extensionRules, "**/*"+ext)
+	}
+
+	sort.Strings(extensionRules)
+
+	bareRules := make([]string, 0, len(bare))
+	for name := range bare {
+		bareRules = append(bareRules, "**/"+name)
+	}
+
+	sort.Strings(bareRules)
+
+	return append(extensionRules, bareRules...)
+}
+
+func enumeratedCost(node *DirectoryNode) int {
+	cost := len(patternsForDirectory(node))
+	for _, child := range node.subdirectories {
+		cost += 1 + enumeratedCost(child)
+	}
+
+	return cost
+}
+
+func initCommand(config Configuration) {
+	rootWhitelistPath := filepath.Join(config.rootDirectory, whitelistFileName)
+
+	if isRegularFile(rootWhitelistPath) {
+		fmt.Fprintf(os.Stderr, "a whitelist already exists at %s\n", rootWhitelistPath)
+		os.Exit(exitCodeUsageError)
+	}
+
+	governedPaths, listErr := gatherGovernedPaths(config.rootDirectory, config.useGitIgnore)
+	if listErr != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", listErr)
+		os.Exit(exitCodeUsageError)
+	}
+
+	pathSet := make(map[string]bool)
+	for _, path := range governedPaths {
+		pathSet[path] = true
+	}
+
+	pathSet[whitelistFileName] = true
+
+	allPaths := make([]string, 0, len(pathSet))
+	for path := range pathSet {
+		allPaths = append(allPaths, path)
+	}
+
+	sort.Strings(allPaths)
+
+	tree := buildTree(allPaths)
+
+	var lines []string
+	render(tree, 0, &lines)
+
+	renderedText := strings.Join(lines, "\n") + "\n"
+
+	writeErr := os.WriteFile(rootWhitelistPath, []byte(renderedText), whitelistFilePermissions)
+	if writeErr != nil {
+		fmt.Fprintf(os.Stderr, "%s\n", writeErr)
+		os.Exit(exitCodeUsageError)
+	}
+
+	if !config.quietMode {
+		ruleCount := 0
+
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if trimmed != "" && !strings.HasSuffix(trimmed, "/") {
+				ruleCount++
+			}
+		}
+
+		fmt.Fprintf(os.Stderr, "wrote %s: %d rules covering %d files\n", rootWhitelistPath, ruleCount, len(governedPaths))
+	}
 }

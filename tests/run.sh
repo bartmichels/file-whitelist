@@ -70,6 +70,53 @@ run_whitelist_without_git() {
     last_stderr="$(cat "$stderr_file")"
 }
 
+run_whitelist_init() {
+    git -C "$current_directory" init --quiet
+    git -C "$current_directory" add -A > /dev/null 2>&1 || true
+    local stdout_file="$output_directory/stdout"
+    local stderr_file="$output_directory/stderr"
+    set +e
+    $whitelist_command init --root "$current_directory" "$@" > "$stdout_file" 2> "$stderr_file"
+    last_exit_code=$?
+    set -e
+    last_stdout="$(cat "$stdout_file")"
+    last_stderr="$(cat "$stderr_file")"
+}
+
+generated_whitelist() {
+    cat "$current_directory/.file-whitelist"
+}
+
+assert_exit_and_generated_whitelist_contains() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ "$(generated_whitelist)" != *"$2"* ]]; then
+        report_failure "expected the generated whitelist to contain: $2"$'\n'"     generated: $(generated_whitelist | tr '\n' '|')"
+    else
+        report_success
+    fi
+}
+
+assert_exit_and_generated_whitelist_lacks() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ "$(generated_whitelist)" == *"$2"* ]]; then
+        report_failure "expected the generated whitelist not to contain: $2"$'\n'"     generated: $(generated_whitelist | tr '\n' '|')"
+    else
+        report_success
+    fi
+}
+
+assert_exit_and_stderr_lacks() {
+    if [[ $last_exit_code != "$1" ]]; then
+        report_failure "expected exit $1"
+    elif [[ $last_stderr == *"$2"* ]]; then
+        report_failure "expected stderr not to contain: $2"
+    else
+        report_success
+    fi
+}
+
 assert_exit_code() {
     if [[ $last_exit_code == "$1" ]]; then
         report_success
@@ -531,6 +578,102 @@ begin_test "allow redundant does not suppress a rule matching nothing"
 write_file ".file-whitelist" $'.file-whitelist\njustfile\n'
 run_whitelist --allow-redundant-rules
 assert_exit_and_stdout_contains 1 ".file-whitelist:2: justfile matches nothing"
+end_test
+
+begin_test "init writes a whitelist the checker then accepts"
+write_file "source/first.go" "package main"
+write_file "source/second.go" "package main"
+write_file "README.md" "readme"
+run_whitelist_init
+assert_exit_code 0
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "init refuses to overwrite an existing whitelist"
+write_file ".file-whitelist" $'.file-whitelist\n'
+write_file "README.md" "readme"
+run_whitelist_init
+assert_exit_and_stderr_contains 2 "a whitelist already exists"
+end_test
+
+begin_test "init lists the whitelist file itself"
+write_file "README.md" "readme"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 ".file-whitelist"
+end_test
+
+begin_test "init groups a repeated extension into an extension rule"
+write_file "source/first.go" "package main"
+write_file "source/second.go" "package main"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 "*.go"
+end_test
+
+begin_test "init keeps a lone file under its exact name"
+write_file "source/only.go" "package main"
+write_file "source/notes.txt" "notes"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 "only.go"
+end_test
+
+begin_test "init collapses a chain of single child directories"
+write_file "source/main/java/App.java" "class App {}"
+write_file "source/main/java/Other.java" "class Other {}"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 "source/main/java/"
+end_test
+
+begin_test "init hoists a uniform extension to a recursive rule"
+write_file "library/alpha/one.py" "pass"
+write_file "library/alpha/two.py" "pass"
+write_file "library/beta/three.py" "pass"
+write_file "library/beta/four.py" "pass"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 "**/*.py"
+end_test
+
+begin_test "init excludes ignored files when told to use the git ignore file"
+write_file ".gitignore" $'build/\n'
+write_file "build/artifact.o" "object"
+write_file "README.md" "readme"
+run_whitelist_init --use-git-ignore
+assert_exit_and_generated_whitelist_lacks 0 "artifact.o"
+end_test
+
+begin_test "init covers ignored files when not told to use the git ignore file"
+write_file ".gitignore" $'build/\n'
+write_file "build/artifact.o" "object"
+run_whitelist_init
+assert_exit_and_generated_whitelist_contains 0 "artifact.o"
+end_test
+
+begin_test "init reports the rule and file counts"
+write_file "source/first.go" "package main"
+write_file "source/second.go" "package main"
+run_whitelist_init
+assert_exit_and_stderr_contains 0 "rules covering"
+end_test
+
+begin_test "init stays silent when quiet"
+write_file "README.md" "readme"
+run_whitelist_init --quiet
+assert_exit_and_stderr_lacks 0 "rules covering"
+end_test
+
+begin_test "init on a tree of many extensions still produces an accepted whitelist"
+write_file "docs/guide.md" "guide"
+write_file "docs/reference.md" "reference"
+write_file "source/alpha/one.go" "package alpha"
+write_file "source/alpha/two.go" "package alpha"
+write_file "source/beta/config.yml" "key: value"
+write_file "source/beta/schema.json" "{}"
+write_file "scripts/build.sh" "true"
+write_file "Makefile" "all:"
+run_whitelist_init
+assert_exit_code 0
+run_whitelist
+assert_exit_code 0
 end_test
 
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
