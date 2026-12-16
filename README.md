@@ -57,6 +57,7 @@ go install github.com/bartmichels/file-whitelist@latest
 - uses: bartmichels/file-whitelist@v0
 ```
 
-## Licence
+## Related tools
 
-MIT.
+* [ls-lint](https://github.com/loeffel-io/ls-lint)
+* [directory-validator](https://www.npmjs.com/package/directory-validator)
