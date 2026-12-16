@@ -28,7 +28,6 @@ const (
 
 type Configuration struct {
 	rootDirectory       string
-	quietMode           bool
 	allowZeroMatchRules bool
 	allowRedundant      bool
 	useGitIgnore        bool
@@ -102,7 +101,7 @@ func main() {
 		return redundant[i].lineNumber < redundant[j].lineNumber
 	})
 
-	anythingReported := printFindings(config, violations, matchesNothing, redundant, governedPaths, allWhitelists)
+	anythingReported := printFindings(config, violations, matchesNothing, redundant)
 
 	exitCode := 0
 	if anythingReported {
@@ -149,8 +148,6 @@ func printFindings(
 	violations []string,
 	matchesNothing []Finding,
 	redundant []Finding,
-	governedPaths []string,
-	allWhitelists []ParsedWhitelist,
 ) bool {
 	anythingReported := false
 
@@ -176,23 +173,6 @@ func printFindings(
 		}
 	}
 
-	matchesNothingReported := 0
-	redundantReported := 0
-
-	if !config.allowZeroMatchRules {
-		matchesNothingReported = len(matchesNothing)
-	}
-
-	if !config.allowRedundant {
-		redundantReported = len(redundant)
-	}
-
-	if !config.quietMode {
-		fmt.Fprintf(
-			os.Stderr, "checked %d entries against %d whitelists, %d not allowed, %d matching nothing, %d redundant\n",
-			len(governedPaths), len(allWhitelists), len(violations), matchesNothingReported, redundantReported)
-	}
-
 	return anythingReported
 }
 
@@ -207,8 +187,6 @@ func applyArgument(config *Configuration, args []string, argumentIndex int) (int
 		}
 
 		config.rootDirectory = args[argumentIndex]
-	case "--quiet":
-		config.quietMode = true
 	case "--allow-zero-match-rules":
 		config.allowZeroMatchRules = true
 	case "--allow-redundant-rules":
@@ -225,7 +203,6 @@ func applyArgument(config *Configuration, args []string, argumentIndex int) (int
 func parseArguments() (Configuration, error) {
 	config := Configuration{
 		rootDirectory:       ".",
-		quietMode:           false,
 		allowZeroMatchRules: false,
 		allowRedundant:      false,
 		useGitIgnore:        false,
@@ -1269,16 +1246,14 @@ func initCommand(config Configuration) {
 		os.Exit(exitCodeUsageError)
 	}
 
-	if !config.quietMode {
-		ruleCount := 0
+	ruleCount := 0
 
-		for _, line := range lines {
-			trimmed := strings.TrimSpace(line)
-			if trimmed != "" && !strings.HasSuffix(trimmed, "/") {
-				ruleCount++
-			}
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasSuffix(trimmed, "/") {
+			ruleCount++
 		}
-
-		fmt.Fprintf(os.Stderr, "wrote %s: %d rules covering %d files\n", rootWhitelistPath, ruleCount, len(governedPaths))
 	}
+
+	fmt.Fprintf(os.Stderr, "wrote %s: %d rules covering %d files\n", rootWhitelistPath, ruleCount, len(governedPaths))
 }

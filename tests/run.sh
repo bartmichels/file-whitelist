@@ -226,12 +226,13 @@ run_whitelist
 assert_exit_and_stdout_contains 1 "source/rejected.py: not allowed by the whitelist"
 end_test
 
-begin_test "the summary counts every whitelist applied"
+begin_test "a nested whitelist governs alongside the one above it"
 write_file ".file-whitelist" $'.file-whitelist\nsource/\n    .file-whitelist\n    *.py\n'
 write_file "source/.file-whitelist" $'.file-whitelist\n*.py\n'
 write_file "source/module.py" $'value = 1\n'
+write_file "source/notes.txt" $'note\n'
 run_whitelist
-assert_exit_and_stderr_contains 0 "2 whitelists"
+assert_exit_and_stdout_contains 1 "source/notes.txt: not allowed by the whitelist"
 end_test
 
 begin_test "a missing whitelist is an error rather than a pass"
@@ -376,13 +377,13 @@ run_whitelist --map .file-whitelist
 assert_exit_and_stderr_contains 2 "unrecognised argument --map"
 end_test
 
-begin_test "quiet suppresses the summary"
+begin_test "a clean check prints nothing at all"
 write_file ".file-whitelist" $'.file-whitelist\n'
-run_whitelist --quiet
-if [[ -z $last_stderr ]]; then
+run_whitelist
+if [[ -z $last_stderr && -z $last_stdout ]]; then
     report_success
 else
-    report_failure "expected empty stderr"
+    report_failure "expected no output"
 fi
 end_test
 
@@ -539,10 +540,10 @@ run_whitelist
 assert_exit_and_stdout_lacks 1 "alpha/kept.py"
 end_test
 
-begin_test "three whitelists are all counted"
+begin_test "all three whitelists reject their own stray"
 write_three_depth_fixture
 run_whitelist
-assert_exit_and_stderr_contains 1 "3 whitelists"
+assert_exit_and_stdout_contains 1 "alpha/rejected.py: not allowed by the whitelist"
 end_test
 
 write_redundant_fixture() {
@@ -655,12 +656,6 @@ run_whitelist_init
 assert_exit_and_stderr_contains 0 "rules covering"
 end_test
 
-begin_test "init stays silent when quiet"
-write_file "README.md" "readme"
-run_whitelist_init --quiet
-assert_exit_and_stderr_lacks 0 "rules covering"
-end_test
-
 begin_test "init on a tree of many extensions still produces an accepted whitelist"
 write_file "docs/guide.md" "guide"
 write_file "docs/reference.md" "reference"
@@ -744,6 +739,24 @@ write_file ".file-whitelist" $'.file-whitelist\nsource/**/expected.py\n'
 write_file "source/one/unexpected.py" "u"
 run_whitelist
 assert_exit_and_stdout_contains 1 "source/one/unexpected.py: not allowed by the whitelist"
+end_test
+
+begin_test "the quiet option is no longer recognised"
+write_file ".file-whitelist" $'.file-whitelist\n'
+run_whitelist --quiet
+assert_exit_and_stderr_contains 2 "unrecognised argument --quiet"
+end_test
+
+begin_test "a failing check still prints its findings and no summary"
+write_file ".file-whitelist" $'.file-whitelist\n'
+write_file "stray.txt" "s"
+run_whitelist
+assert_exit_and_stdout_contains 1 "stray.txt: not allowed by the whitelist"
+if [[ -z $last_stderr ]]; then
+    report_success
+else
+    report_failure "expected empty stderr"
+fi
 end_test
 
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
