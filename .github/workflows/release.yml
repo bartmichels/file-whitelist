@@ -38,3 +38,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes ""
+
+      - name: move-the-floating-major-version-tag
+        run: |
+          set -euo pipefail
+          major_tag="${GITHUB_REF_NAME%%.*}"
+          git tag --force "$major_tag"
+          git push --force origin "refs/tags/$major_tag"

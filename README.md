@@ -54,7 +54,7 @@ go install github.com/bartmichels/file-whitelist@latest
 ### GitHub Actions
 
 ```yaml
-- uses: bartmichels/file-whitelist@v0.0.1
+- uses: bartmichels/file-whitelist@v0
 ```
 
 ## Licence
