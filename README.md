@@ -2,7 +2,7 @@
 
 Command line tool to check files in a directory against a whitelist.
 
-## Usage
+## Whitelist file
 
 Declare the whitelist in a file named `.file-whitelist`. Supports glob patterns and
 indentation for directory-scoped patterns. Multiple `.file-whitelist` files may exist.
@@ -18,17 +18,16 @@ src/main/java/com/
     **/*.java
 ```
 
-Command options:
+## CLI
 
 * `--allow-zero-match-rules`: Do not fail when a rule matches zero files, default false.
 * `--allow-redundant-rules`: Do not fail when a rule matches zero files not already matched by preceding rules, default false.
 * `--use-git-ignore`: Consider only files matched by `git ls-files --exclude-standard`.
 * `--root`: Directory to check, default the working directory.
-* `--quiet`: Suppress the summary line.
 
 To generate a whitelist from the files already present, run `file-whitelist init`. It
 writes a `.file-whitelist` covering every considered file and refuses to overwrite an
-existing one. `--use-git-ignore`, `--root` and `--quiet` apply.
+existing one. `--use-git-ignore` and `--root` apply.
 
 ```
 file-whitelist init
@@ -64,6 +63,10 @@ go install github.com/bartmichels/file-whitelist@latest
 ```yaml
 - uses: bartmichels/file-whitelist@v0
 ```
+
+## Benchmarks
+
+See [benchmarks.md](benchmarks.md).
 
 ## Related tools
 
