@@ -2,12 +2,16 @@
 
 | Test case | #rules | timing |
 | --- | ---: | ---: |
-| https://github.com/python/cpython @ 731a42c3b3630c23e3cbe29f7608e53351e121bd | 392 | 0.073s |
-| https://github.com/OpenAPITools/openapi-generator @ 26bf7c5487d935275ab2b75257066e3a9b551cc6 | 385 | 2.307s |
+| https://github.com/python/cpython @ 731a42c3b3630c23e3cbe29f7608e53351e121bd | 392 | 0.072s |
+| https://github.com/rust-lang/rust @ 09a4ad6b65feb4e363c5625faf96a1e53db026b5 | 259 | 0.608s |
+| https://github.com/OpenAPITools/openapi-generator @ 26bf7c5487d935275ab2b75257066e3a9b551cc6 | 385 | 2.356s |
 
 ## Generated whitelists
 
 ### cpython
+
+<details>
+<summary>392 rules</summary>
 
 ```
 *.in
@@ -404,7 +408,289 @@ Tools/
     **/wasi-env
 ```
 
+</details>
+
+### rust
+
+<details>
+<summary>259 rules</summary>
+
+```
+*.json
+*.lock
+*.md
+*.toml
+.clang-format
+.editorconfig
+.file-whitelist
+.git-blame-ignore-revs
+.gitattributes
+.gitignore
+.gitmodules
+.ignore
+.mailmap
+COPYRIGHT
+LICENSE-APACHE
+LICENSE-MIT
+configure
+x
+x.ps1
+x.py
+.github/
+    FUNDING.yml
+    pull_request_template.md
+    renovate.json5
+    ISSUE_TEMPLATE/
+        *.md
+        *.yaml
+        config.yml
+    workflows/
+        *.yml
+LICENSES/
+    *.txt
+compiler/
+    **/*.c
+    **/*.cmd
+    **/*.cpp
+    **/*.def
+    **/*.h
+    **/*.html
+    **/*.in
+    **/*.json
+    **/*.ld
+    **/*.lock
+    **/*.md
+    **/*.patch
+    **/*.ps1
+    **/*.py
+    **/*.rs
+    **/*.sh
+    **/*.stdout
+    **/*.toml
+    **/*.txt
+    **/*.version
+    **/*.xml
+    **/*.yml
+    **/.editorconfig
+    **/.gitattributes
+    **/.gitignore
+    **/.ignore
+    **/LICENSE-APACHE
+    **/LICENSE-MIT
+    **/README
+    **/rust-version
+library/
+    **/*.S
+    **/*.auxv
+    **/*.c
+    **/*.def
+    **/*.h
+    **/*.jl
+    **/*.json
+    **/*.json5
+    **/*.lock
+    **/*.md
+    **/*.py
+    **/*.rs
+    **/*.s
+    **/*.sh
+    **/*.spec
+    **/*.toml
+    **/*.txt
+    **/*.xml
+    **/*.yaml
+    **/*.yml
+    **/.editorconfig
+    **/.git-blame-ignore-revs
+    **/.gitattributes
+    **/.gitignore
+    **/.gitmodules
+    **/Dockerfile
+    **/LICENSE-APACHE
+    **/LICENSE-MIT
+    **/backtrace
+    **/rust-version
+src/
+    **/*.1
+    **/*.Makefile
+    **/*.RUNTIME
+    **/*.adoc
+    **/*.askama
+    **/*.bat
+    **/*.bmp
+    **/*.c
+    **/*.cff
+    **/*.cmd
+    **/*.cpp
+    **/*.css
+    **/*.defconfig
+    **/*.diff
+    **/*.dot
+    **/*.el
+    **/*.fish
+    **/*.fixed
+    **/*.hpp
+    **/*.html
+    **/*.ico
+    **/*.in
+    **/*.inc
+    **/*.js
+    **/*.json
+    **/*.jsonc
+    **/*.lock
+    **/*.md
+    **/*.mts
+    **/*.natvis
+    **/*.nix
+    **/*.png
+    **/*.ps1
+    **/*.py
+    **/*.rast
+    **/*.ref
+    **/*.rs
+    **/*.rust
+    **/*.sh
+    **/*.snap
+    **/*.stderr
+    **/*.stdin
+    **/*.stdout
+    **/*.svg
+    **/*.template
+    **/*.toml
+    **/*.ts
+    **/*.txt
+    **/*.ungram
+    **/*.woff2
+    **/*.wxs
+    **/*.xcf
+    **/*.xml
+    **/*.xsl
+    **/*.yaml
+    **/*.yml
+    **/*.zsh
+    **/.clang-format
+    **/.editorconfig
+    **/.git-blame-ignore-revs
+    **/.gitattributes
+    **/.gitignore
+    **/.mailmap
+    **/.prettierignore
+    **/.remarkrc
+    **/.vscodeignore
+    **/CNAME
+    **/COPYING3
+    **/COPYRIGHT
+    **/Dockerfile
+    **/LICENSE
+    **/LICENSE-APACHE
+    **/LICENSE-MIT
+    **/README
+    **/args_full_carriage_return
+    **/args_full_tab_indent
+    **/args_hex_uppercase
+    **/args_tab_indent
+    **/bad-bin
+    **/bar
+    **/baz
+    **/book
+    **/cargo
+    **/channel
+    **/download-ci-gcc-stamp
+    **/download-ci-llvm-stamp
+    **/edition-guide
+    **/embedded-book
+    **/envrc-flake
+    **/envrc-shell
+    **/enzyme
+    **/foo
+    **/gcc
+    **/gh
+    **/gitconfig
+    **/glorious_old_parser
+    **/indenter
+    **/llvm-project
+    **/miri
+    **/nomicon
+    **/numerous_macro_rules
+    **/oldprogram
+    **/postinstall
+    **/program
+    **/program2
+    **/qemu-bare-bones-rcS
+    **/reference
+    **/rust-by-example
+    **/rust-gdb
+    **/rust-gdbgui
+    **/rust-installer-version
+    **/rust-lldb
+    **/rust-version
+    **/rustc-perf
+    **/something-to-install
+    **/something-to-not-install
+    **/stage0
+    **/stdlib-semver-check-stamp
+    **/tpde
+    **/version
+    **/vexpress_config
+    **/xhelp
+tests/
+    **/*.a
+    **/*.args
+    **/*.bat
+    **/*.bin
+    **/*.c
+    **/*.check
+    **/*.checks
+    **/*.cmd
+    **/*.cov-map
+    **/*.coverage
+    **/*.cpp
+    **/*.css
+    **/*.d
+    **/*.def
+    **/*.diff
+    **/*.dot
+    **/*.err
+    **/*.fixed
+    **/*.fragment
+    **/*.goml
+    **/*.h
+    **/*.html
+    **/*.inc
+    **/*.js
+    **/*.json
+    **/*.ld
+    **/*.ll
+    **/*.lock
+    **/*.md
+    **/*.mir
+    **/*.mjs
+    **/*.natvis
+    **/*.pp
+    **/*.py
+    **/*.rlib
+    **/*.rs
+    **/*.s
+    **/*.stderr
+    **/*.stdout
+    **/*.svg
+    **/*.t
+    **/*.toml
+    **/*.txt
+    **/*.x
+    **/*.xml
+    **/.gitattributes
+    **/binary_file
+    **/compiletest-ignore-dir
+    **/relative-dir-empty-file
+```
+
+</details>
+
 ### openapi-generator
+
+<details>
+<summary>385 rules</summary>
 
 ```
 *.dockerfile
@@ -793,3 +1079,5 @@ website/
     **/.gitignore
     **/CNAME
 ```
+
+</details>
