@@ -1,0 +1,795 @@
+# Benchmarks
+
+| Test case | #rules | timing |
+| --- | ---: | ---: |
+| https://github.com/python/cpython @ 731a42c3b3630c23e3cbe29f7608e53351e121bd | 392 | 0.073s |
+| https://github.com/OpenAPITools/openapi-generator @ 26bf7c5487d935275ab2b75257066e3a9b551cc6 | 385 | 2.307s |
+
+## Generated whitelists
+
+### cpython
+
+```
+*.in
+*.yml
+.coveragerc
+.directoryvalidator.json
+.editorconfig
+.file-whitelist
+.gitattributes
+.gitignore
+.mailmap
+.pre-commit-config.yaml
+.ruff.toml
+AGENTS.md
+LICENSE
+README.rst
+aclocal.m4
+config.guess
+config.sub
+configure
+configure.ac
+install-sh
+.azure-pipelines/
+    *.yml
+.devcontainer/
+    **/*.json
+.github/
+    **/*.json
+    **/*.lock
+    **/*.md
+    **/*.rst
+    **/*.sh
+    **/*.yaml
+    **/*.yml
+    **/CODEOWNERS
+.well-known/
+    funding-manifest-urls
+Doc/
+    **/*.bat
+    **/*.c
+    **/*.css
+    **/*.dat
+    **/*.dot
+    **/*.h
+    **/*.html
+    **/*.inc
+    **/*.js
+    **/*.png
+    **/*.py
+    **/*.rst
+    **/*.svg
+    **/*.toml
+    **/*.txt
+    **/*.xml
+    **/.nitignore
+    **/Makefile
+Grammar/
+    *.gram
+    Tokens
+Include/
+    *.h
+    README.rst
+    pydtrace.d
+    cpython/
+        *.h
+    internal/
+        **/*.h
+InternalDocs/
+    *.md
+    images/
+        *.png
+Lib/
+    **/*.0
+    **/*.1
+    **/*.2
+    **/*.3
+    **/*.aifc
+    **/*.aiff
+    **/*.au
+    **/*.bat
+    **/*.bmp
+    **/*.c
+    **/*.cfg
+    **/*.cpp
+    **/*.crl
+    **/*.csh
+    **/*.css
+    **/*.ctypes
+    **/*.d
+    **/*.decTest
+    **/*.def
+    **/*.dtd
+    **/*.egg
+    **/*.expected
+    **/*.exr
+    **/*.fish
+    **/*.gif
+    **/*.html
+    **/*.ico
+    **/*.ini
+    **/*.jpg
+    **/*.js
+    **/*.json
+    **/*.jsonl
+    **/*.md
+    **/*.mo
+    **/*.out
+    **/*.part
+    **/*.pbm
+    **/*.pck
+    **/*.pem
+    **/*.pgm
+    **/*.png
+    **/*.po
+    **/*.pot
+    **/*.ppm
+    **/*.ps1
+    **/*.py
+    **/*.pyi
+    **/*.pyw
+    **/*.ras
+    **/*.reference
+    **/*.rst
+    **/*.sgi
+    **/*.sh
+    **/*.stp
+    **/*.tar
+    **/*.tiff
+    **/*.toml
+    **/*.txt
+    **/*.types
+    **/*.types2
+    **/*.vbs
+    **/*.wav
+    **/*.webp
+    **/*.whl
+    **/*.xbm
+    **/*.xml
+    **/*.xsl
+    **/*.xz
+    **/*.zip
+    **/ChangeLog
+    **/README
+    **/activate
+    **/empty
+    **/example_noext
+    **/exe_with_z64
+    **/exe_with_zip
+    **/fetch_macholib
+Mac/
+    **/*.c
+    **/*.command
+    **/*.documentation
+    **/*.ensurepip
+    **/*.framework
+    **/*.h
+    **/*.icns
+    **/*.in
+    **/*.jpg
+    **/*.m
+    **/*.nib
+    **/*.patch
+    **/*.patch-profile
+    **/*.plist
+    **/*.psd
+    **/*.py
+    **/*.rst
+    **/*.rtf
+    **/*.txt
+    **/IDLE
+    **/PkgInfo
+Misc/
+    **/*.AIX
+    **/*.abignore
+    **/*.c
+    **/*.in
+    **/*.json
+    **/*.man
+    **/*.md
+    **/*.pc
+    **/*.py
+    **/*.rst
+    **/*.supp
+    **/*.toml
+    **/*.txt
+    **/*.valgrind
+    **/ACKS
+    **/Brewfile
+    **/HISTORY
+    **/README
+    **/_pyrepl
+    **/tomllib
+Modules/
+    **/*.bat
+    **/*.c
+    **/*.cpp
+    **/*.csv
+    **/*.dict
+    **/*.h
+    **/*.in
+    **/*.inc
+    **/*.json
+    **/*.md
+    **/*.py
+    **/*.rst
+    **/*.sh
+    **/*.txt
+    **/*.xml
+    **/COPYING
+    **/README
+    **/Setup
+    **/anchor_links
+    **/characters
+    **/hello_string
+    **/isbn
+    **/long_zero
+    **/makesetup
+    **/makexp_aix
+    **/phone_number
+    **/varied_format_string
+Objects/
+    **/*.c
+    **/*.gv
+    **/*.h
+    **/*.man
+    **/*.md
+    **/*.png
+    **/*.txt
+    **/*.wprp
+    **/README
+PC/
+    **/*.c
+    **/*.cpp
+    **/*.h
+    **/*.icns
+    **/*.ico
+    **/*.manifest
+    **/*.md
+    **/*.png
+    **/*.props
+    **/*.py
+    **/*.rc
+    **/*.svg
+    **/*.txt
+PCbuild/
+    *.bat
+    *.filters
+    *.props
+    *.py
+    *.targets
+    *.vcxproj
+    env.ps1
+    pcbuild.proj
+    pcbuild.sln
+    readme.txt
+Parser/
+    *.c
+    *.h
+    *.py
+    Python.asdl
+    lexer/
+        *.c
+        *.h
+    tokenizer/
+        *.c
+        *.h
+Platforms/
+    **/*.c
+    **/*.h
+    **/*.html
+    **/*.in
+    **/*.json
+    **/*.kt
+    **/*.kts
+    **/*.lldbinit
+    **/*.m
+    **/*.md
+    **/*.mjs
+    **/*.pbxproj
+    **/*.plist
+    **/*.png
+    **/*.properties
+    **/*.py
+    **/*.sh
+    **/*.site-wasm32-emscripten
+    **/*.site-wasm32-wasi
+    **/*.storyboard
+    **/*.toml
+    **/*.ts
+    **/*.txt
+    **/*.xcscheme
+    **/*.xctestplan
+    **/*.xml
+    **/.gitignore
+    **/README
+    **/arm64-apple-ios-ar
+    **/arm64-apple-ios-clang
+    **/arm64-apple-ios-clang++
+    **/arm64-apple-ios-cpp
+    **/arm64-apple-ios-simulator-ar
+    **/arm64-apple-ios-simulator-clang
+    **/arm64-apple-ios-simulator-clang++
+    **/arm64-apple-ios-simulator-cpp
+    **/arm64-apple-ios-simulator-strip
+    **/arm64-apple-ios-strip
+    **/arm64-apple-tvos-ar
+    **/arm64-apple-tvos-clang
+    **/arm64-apple-tvos-clang++
+    **/arm64-apple-tvos-cpp
+    **/arm64-apple-tvos-simulator-ar
+    **/arm64-apple-tvos-simulator-clang
+    **/arm64-apple-tvos-simulator-clang++
+    **/arm64-apple-tvos-simulator-cpp
+    **/arm64-apple-tvos-simulator-strip
+    **/arm64-apple-tvos-strip
+    **/arm64-apple-watchos-simulator-ar
+    **/arm64-apple-watchos-simulator-clang
+    **/arm64-apple-watchos-simulator-clang++
+    **/arm64-apple-watchos-simulator-cpp
+    **/arm64-apple-watchos-simulator-strip
+    **/arm64-apple-watchos-strip
+    **/arm64-apple-xros-ar
+    **/arm64-apple-xros-clang
+    **/arm64-apple-xros-clang++
+    **/arm64-apple-xros-cpp
+    **/arm64-apple-xros-simulator-ar
+    **/arm64-apple-xros-simulator-clang
+    **/arm64-apple-xros-simulator-clang++
+    **/arm64-apple-xros-simulator-cpp
+    **/arm64-apple-xros-simulator-strip
+    **/arm64-apple-xros-strip
+    **/arm64_32-apple-watchos-ar
+    **/arm64_32-apple-watchos-clang
+    **/arm64_32-apple-watchos-clang++
+    **/arm64_32-apple-watchos-cpp
+    **/x86_64-apple-ios-simulator-ar
+    **/x86_64-apple-ios-simulator-clang
+    **/x86_64-apple-ios-simulator-clang++
+    **/x86_64-apple-ios-simulator-cpp
+    **/x86_64-apple-ios-simulator-strip
+    **/x86_64-apple-tvos-simulator-ar
+    **/x86_64-apple-tvos-simulator-clang
+    **/x86_64-apple-tvos-simulator-clang++
+    **/x86_64-apple-tvos-simulator-cpp
+    **/x86_64-apple-tvos-simulator-strip
+    **/x86_64-apple-watchos-simulator-ar
+    **/x86_64-apple-watchos-simulator-clang
+    **/x86_64-apple-watchos-simulator-clang++
+    **/x86_64-apple-watchos-simulator-cpp
+    **/x86_64-apple-watchos-simulator-strip
+Programs/
+    *.c
+    *.py
+    README
+    test_frozenmain.h
+Python/
+    *.S
+    *.c
+    *.h
+    *.md
+    README
+    slots.toml
+    clinic/
+        *.h
+    frozen_modules/
+        README.txt
+Tools/
+    **/*.TXT
+    **/*.bat
+    **/*.c
+    **/*.diff
+    **/*.gram
+    **/*.h
+    **/*.html
+    **/*.ini
+    **/*.md
+    **/*.py
+    **/*.sh
+    **/*.toml
+    **/*.tsv
+    **/*.txt
+    **/*.xml
+    **/*.yaml
+    **/.clang-format
+    **/.editorconfig
+    **/.gitignore
+    **/.warningignore_macos
+    **/.warningignore_ubuntu
+    **/Makefile
+    **/README
+    **/TODO
+    **/idle3
+    **/pydoc3
+    **/wasi-env
+```
+
+### openapi-generator
+
+```
+*.dockerfile
+*.json
+*.md
+*.sh
+*.xml
+*.yml
+.dockerignore
+.envrc
+.file-whitelist
+.geminiignore
+.gitattributes
+.gitignore
+.java-version
+.sdkmanrc
+Dockerfile
+LICENSE
+Vagrantfile
+flake.lock
+flake.nix
+manifest.scm
+mvnw
+mvnw.cmd
+openapi-generator.code-workspace
+rebuild.sc
+sec.gpg.enc
+.circleci/
+    config.yml
+.ddev/web-build/
+    Dockerfile.maven
+.devcontainer/
+    devcontainer.json
+.github/
+    **/*.js
+    **/*.json
+    **/*.md
+    **/*.yaml
+    **/*.yml
+    **/CODEOWNERS
+.mvn/
+    *.xml
+    wrapper/
+        maven-wrapper.jar
+        maven-wrapper.properties
+CI/
+    *.sh
+    *.xml
+bin/
+    **/*.dart
+    **/*.lock
+    **/*.md
+    **/*.rb
+    **/*.sh
+    **/*.txt
+    **/*.yaml
+    **/ensure-up-to-date
+    **/run-all-test
+docs/
+    *.adoc
+    *.md
+    generators/
+        *.md
+modules/
+    **/*.CodegenConfig
+    **/*.TemplatingEngineAdapter
+    **/*.adoc
+    **/*.bak
+    **/*.bat
+    **/*.cjs
+    **/*.cls
+    **/*.cmake
+    **/*.conf
+    **/*.config
+    **/*.cpp
+    **/*.crt
+    **/*.css
+    **/*.dist
+    **/*.el
+    **/*.erb
+    **/*.example
+    **/*.exs
+    **/*.g4
+    **/*.go
+    **/*.gpr
+    **/*.gradle
+    **/*.groovy
+    **/*.handlebars
+    **/*.hbs
+    **/*.hs
+    **/*.html
+    **/*.ico
+    **/*.ignore
+    **/*.jar
+    **/*.java
+    **/*.js
+    **/*.json
+    **/*.kt
+    **/*.md
+    **/*.mill
+    **/*.mustache
+    **/*.opts
+    **/*.pem
+    **/*.php
+    **/*.png
+    **/*.pom
+    **/*.properties
+    **/*.proto
+    **/*.py
+    **/*.rb
+    **/*.rs
+    **/*.ru
+    **/*.save
+    **/*.sbt
+    **/*.scala
+    **/*.sh
+    **/*.template
+    **/*.ts
+    **/*.txt
+    **/*.xml
+    **/*.yaml
+    **/*.yml
+    **/.gitignore
+    **/.gitkeep
+    **/.htaccess
+    **/.keep
+    **/.openapi-generator-ignore
+    **/Dockerfile
+    **/Gemfile
+    **/LICENSE
+    **/Rakefile
+    **/VERSION
+    **/api-docs
+    **/babelrc
+    **/bundle
+    **/cargo-config
+    **/editorconfig
+    **/gitignore
+    **/gitkeep
+    **/gradlew
+    **/htaccess_deny_all
+    **/mill
+    **/npmignore
+    **/pet
+    **/rails
+    **/rake
+    **/sbt
+    **/setup
+    **/storage_framework_cache_gitignore
+    **/storage_logs_gitignore
+    **/store
+    **/styleci
+    **/update
+    **/user
+samples/
+    **/*.CodegenConfig
+    **/*.HandlerProvider
+    **/*.MD
+    **/*.MF
+    **/*.R
+    **/*.Rd
+    **/*.Rproj
+    **/*.adb
+    **/*.adoc
+    **/*.ads
+    **/*.asmdef
+    **/*.at
+    **/*.avsc
+    **/*.bak
+    **/*.bash
+    **/*.bash-completion
+    **/*.bat
+    **/*.bin
+    **/*.c
+    **/*.cabal
+    **/*.cert
+    **/*.cfg
+    **/*.class
+    **/*.clj
+    **/*.cls
+    **/*.cmake
+    **/*.conf
+    **/*.config
+    **/*.cpp
+    **/*.cr
+    **/*.crt
+    **/*.cs
+    **/*.csproj
+    **/*.css
+    **/*.csv
+    **/*.dart
+    **/*.dist
+    **/*.e
+    **/*.ecf
+    **/*.el
+    **/*.elm
+    **/*.erb
+    **/*.erl
+    **/*.ex
+    **/*.example
+    **/*.exs
+    **/*.feature
+    **/*.flow
+    **/*.fnt
+    **/*.fs
+    **/*.fsproj
+    **/*.gd
+    **/*.gemspec
+    **/*.gif
+    **/*.go
+    **/*.godot
+    **/*.gpr
+    **/*.gradle
+    **/*.graphql
+    **/*.groovy
+    **/*.h
+    **/*.hpp
+    **/*.hrl
+    **/*.hs
+    **/*.html
+    **/*.http
+    **/*.ico
+    **/*.in
+    **/*.ini
+    **/*.jar
+    **/*.java
+    **/*.jl
+    **/*.jmx
+    **/*.js
+    **/*.json
+    **/*.jvm
+    **/*.keystream
+    **/*.kotlin_module
+    **/*.kt
+    **/*.kts
+    **/*.len
+    **/*.licence
+    **/*.lock
+    **/*.lua
+    **/*.m
+    **/*.md
+    **/*.ml
+    **/*.mli
+    **/*.mod
+    **/*.mustache
+    **/*.n4js
+    **/*.n4jsd
+    **/*.native
+    **/*.nim
+    **/*.nuspec
+    **/*.opam
+    **/*.opts
+    **/*.out
+    **/*.output
+    **/*.pbxproj
+    **/*.pch
+    **/*.pem
+    **/*.php
+    **/*.pl
+    **/*.plantuml
+    **/*.plist
+    **/*.pm
+    **/*.png
+    **/*.podspec
+    **/*.pri
+    **/*.pro
+    **/*.properties
+    **/*.props
+    **/*.proto
+    **/*.ps1
+    **/*.psd1
+    **/*.psm1
+    **/*.py
+    **/*.rb
+    **/*.resolved
+    **/*.rockspec
+    **/*.rs
+    **/*.ru
+    **/*.sample
+    **/*.sbt
+    **/*.sc
+    **/*.scala
+    **/*.sh
+    **/*.sln
+    **/*.sql
+    **/*.src
+    **/*.storyboard
+    **/*.strings
+    **/*.sum
+    **/*.svg
+    **/*.swift
+    **/*.t
+    **/*.tab
+    **/*.tab_i
+    **/*.tf
+    **/*.toml
+    **/*.tosca
+    **/*.tres
+    **/*.ts
+    **/*.tscn
+    **/*.ttf
+    **/*.txt
+    **/*.typed
+    **/*.wsdl
+    **/*.xcscheme
+    **/*.xcworkspacedata
+    **/*.xml
+    **/*.xojo_code
+    **/*.xojo_project
+    **/*.xojo_resources
+    **/*.yaml
+    **/*.yesodroutes
+    **/*.yml
+    **/.Rbuildignore
+    **/.babelrc
+    **/.clang-format
+    **/.dockerignore
+    **/.editorconfig
+    **/.eslintrc
+    **/.flake8
+    **/.flowconfig
+    **/.gitattributes
+    **/.gitignore
+    **/.gitkeep
+    **/.htaccess
+    **/.keep
+    **/.lintr
+    **/.npmignore
+    **/.ocamlformat
+    **/.openapi-generator-ignore
+    **/.php_cs
+    **/.prettierrc
+    **/.rspec
+    **/.swiftformat
+    **/.xccurrentversion
+    **/Cartfile
+    **/DESCRIPTION
+    **/Dockerfile
+    **/Doxyfile
+    **/FILES
+    **/GNUmakefile
+    **/Gemfile
+    **/LICENSE
+    **/Makefile
+    **/NAMESPACE
+    **/Podfile
+    **/README
+    **/Rakefile
+    **/VERSION
+    **/_petstore-cli
+    **/artisan
+    **/autodoc
+    **/bundle
+    **/contents
+    **/cpanfile
+    **/dune
+    **/dune-project
+    **/elm-compile-test
+    **/gradlew
+    **/mvnw
+    **/petstore-cli
+    **/rails
+    **/rake
+    **/routes
+    **/rspec
+    **/rubocop
+    **/sbt
+    **/setup
+    **/update
+scripts/
+    openapi-generator-cli-completion.bash
+website/
+    **/*.css
+    **/*.gif
+    **/*.ico
+    **/*.jpeg
+    **/*.jpg
+    **/*.js
+    **/*.json
+    **/*.lock
+    **/*.md
+    **/*.png
+    **/*.svg
+    **/*.webp
+    **/*.yml
+    **/.gitignore
+    **/CNAME
+```

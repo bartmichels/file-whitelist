@@ -4,6 +4,7 @@
 LICENSE
 README.md
 action.yml
+benchmarks.md
 go.mod
 main.go
 tests/

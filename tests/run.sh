@@ -696,6 +696,56 @@ run_whitelist
 assert_exit_and_stdout_lacks 0 "late.md matches nothing"
 end_test
 
+begin_test "a single character wildcard matches one multi byte character"
+write_file ".file-whitelist" $'.file-whitelist\nv?.py\n'
+write_file "$(printf 'v\xc3\xa9.py')" "e"
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a single character wildcard does not match two characters"
+write_file ".file-whitelist" $'.file-whitelist\nv?.py\n'
+write_file "v12.py" "v"
+run_whitelist
+assert_exit_and_stdout_contains 1 "v12.py: not allowed by the whitelist"
+end_test
+
+begin_test "a wildcard does not reach across a directory separator"
+write_file ".file-whitelist" $'.file-whitelist\n*.py\n'
+write_file "nested/deep.py" "d"
+run_whitelist
+assert_exit_and_stdout_contains 1 "nested/deep.py: not allowed by the whitelist"
+end_test
+
+begin_test "a recursive wildcard spans no directory at all"
+write_file ".file-whitelist" $'.file-whitelist\nsource/**/*.py\n'
+write_file "source/direct.py" "d"
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a recursive wildcard spans several directories"
+write_file ".file-whitelist" $'.file-whitelist\nsource/**/*.py\n'
+write_file "source/one/two/three/deep.py" "d"
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a trailing recursive wildcard needs at least one segment"
+write_file ".file-whitelist" $'.file-whitelist\nsource/**\n'
+write_file "source/one/two.py" "t"
+write_file "source/direct.py" "d"
+run_whitelist
+assert_exit_code 0
+end_test
+
+begin_test "a recursive wildcard in the middle still anchors the file name"
+write_file ".file-whitelist" $'.file-whitelist\nsource/**/expected.py\n'
+write_file "source/one/unexpected.py" "u"
+run_whitelist
+assert_exit_and_stdout_contains 1 "source/one/unexpected.py: not allowed by the whitelist"
+end_test
+
 printf '\n%s passed, %s failed\n' "$tests_passed" "$tests_failed"
 if (( tests_failed > 0 )); then
     exit 1

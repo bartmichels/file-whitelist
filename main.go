@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -731,19 +732,184 @@ type Finding struct {
 	displayPattern string
 }
 
-func compileCombinedRegexes(allWhitelists []ParsedWhitelist) []*regexp.Regexp {
-	combinedRegexes := make([]*regexp.Regexp, len(allWhitelists))
-	for whitelistIndex, whitelist := range allWhitelists {
-		combinedRegex, compileErr := regexp.Compile(buildCombinedRegex(whitelist.rules))
-		if compileErr != nil {
-			fmt.Fprintf(os.Stderr, "%s: cannot compile rules\n", whitelist.filePath)
-			os.Exit(exitCodeUsageError)
+type RuleMatcherNode struct {
+	ruleIndices []int
+	children    map[string]*RuleMatcherNode
+}
+
+func literalDirectorySegments(segments []string) []string {
+	literal := make([]string, 0, len(segments))
+
+	for segmentIndex := range len(segments) - 1 {
+		if strings.ContainsAny(segments[segmentIndex], "*?") {
+			break
 		}
 
-		combinedRegexes[whitelistIndex] = combinedRegex
+		literal = append(literal, segments[segmentIndex])
 	}
 
-	return combinedRegexes
+	return literal
+}
+
+func buildRuleMatcher(whitelist ParsedWhitelist) *RuleMatcherNode {
+	root := &RuleMatcherNode{ruleIndices: nil, children: make(map[string]*RuleMatcherNode)}
+
+	for ruleIndex, rule := range whitelist.rules {
+		node := root
+
+		for _, segment := range literalDirectorySegments(rule.segments) {
+			child, exists := node.children[segment]
+			if !exists {
+				child = &RuleMatcherNode{ruleIndices: nil, children: make(map[string]*RuleMatcherNode)}
+				node.children[segment] = child
+			}
+
+			node = child
+		}
+
+		node.ruleIndices = append(node.ruleIndices, ruleIndex)
+	}
+
+	return root
+}
+
+func buildRuleMatchers(allWhitelists []ParsedWhitelist) []*RuleMatcherNode {
+	matchers := make([]*RuleMatcherNode, len(allWhitelists))
+	for whitelistIndex, whitelist := range allWhitelists {
+		matchers[whitelistIndex] = buildRuleMatcher(whitelist)
+	}
+
+	return matchers
+}
+
+func patternCharacterConsumesName(name string, nameIndex int, patternCharacter byte) (int, bool) {
+	if patternCharacter == '?' {
+		_, runeSize := utf8.DecodeRuneInString(name[nameIndex:])
+
+		return runeSize, true
+	}
+
+	if patternCharacter == name[nameIndex] {
+		return 1, true
+	}
+
+	return 0, false
+}
+
+func onlyStarsRemain(pattern string, patternIndex int) bool {
+	for patternIndex < len(pattern) {
+		if pattern[patternIndex] != '*' {
+			return false
+		}
+
+		patternIndex++
+	}
+
+	return true
+}
+
+func segmentMatches(name string, pattern string) bool {
+	nameIndex, patternIndex := 0, 0
+	starPatternIndex, starNameIndex := -1, 0
+
+	for nameIndex < len(name) {
+		if patternIndex < len(pattern) {
+			if advance, consumed := patternCharacterConsumesName(name, nameIndex, pattern[patternIndex]); consumed {
+				nameIndex += advance
+				patternIndex++
+
+				continue
+			}
+
+			if pattern[patternIndex] == '*' {
+				starPatternIndex = patternIndex
+				starNameIndex = nameIndex
+				patternIndex++
+
+				continue
+			}
+		}
+
+		if starPatternIndex < 0 {
+			return false
+		}
+
+		_, runeSize := utf8.DecodeRuneInString(name[starNameIndex:])
+		starNameIndex += runeSize
+		nameIndex = starNameIndex
+		patternIndex = starPatternIndex + 1
+	}
+
+	return onlyStarsRemain(pattern, patternIndex)
+}
+
+func segmentsMatch(patternSegments []string, pathSegments []string) bool {
+	if len(patternSegments) == 0 {
+		return len(pathSegments) == 0
+	}
+
+	if patternSegments[0] == "**" {
+		if len(patternSegments) == 1 {
+			return len(pathSegments) > 0
+		}
+
+		for skipped := range len(pathSegments) + 1 {
+			if segmentsMatch(patternSegments[1:], pathSegments[skipped:]) {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	if len(pathSegments) == 0 {
+		return false
+	}
+
+	if !segmentMatches(pathSegments[0], patternSegments[0]) {
+		return false
+	}
+
+	return segmentsMatch(patternSegments[1:], pathSegments[1:])
+}
+
+func leftmostMatchingRuleIndex(
+	root *RuleMatcherNode,
+	pathSegments []string,
+	rules []WhitelistRule,
+	stopAtFirstMatch bool,
+) int {
+	leftmost := -1
+	node := root
+
+	for depth := 0; ; depth++ {
+		for _, ruleIndex := range node.ruleIndices {
+			if leftmost >= 0 && ruleIndex > leftmost {
+				continue
+			}
+
+			if !segmentsMatch(rules[ruleIndex].segments, pathSegments) {
+				continue
+			}
+
+			if stopAtFirstMatch {
+				return ruleIndex
+			}
+
+			leftmost = ruleIndex
+		}
+
+		if depth >= len(pathSegments)-1 {
+			return leftmost
+		}
+
+		child, exists := node.children[pathSegments[depth]]
+		if !exists {
+			return leftmost
+		}
+
+		node = child
+	}
 }
 
 func classifyUncreditedRules(allWhitelists []ParsedWhitelist, governedPaths []string) ([]Finding, []Finding) {
@@ -793,10 +959,10 @@ func ruleMatchesAnyGovernedPath(rule WhitelistRule, whitelist ParsedWhitelist, g
 func validateGovernedPaths(governedPaths []string, allWhitelists []ParsedWhitelist) ([]string, []Finding, []Finding) {
 	var violations []string
 
-	combinedRegexes := compileCombinedRegexes(allWhitelists)
+	matchers := buildRuleMatchers(allWhitelists)
 
 	for _, path := range governedPaths {
-		pathSatisfiesAll := pathSatisfiesEveryWhitelist(path, allWhitelists, combinedRegexes)
+		pathSatisfiesAll := pathSatisfiesEveryWhitelist(path, allWhitelists, matchers)
 		if !pathSatisfiesAll {
 			violations = append(violations, path+": not allowed by the whitelist")
 		}
@@ -807,7 +973,7 @@ func validateGovernedPaths(governedPaths []string, allWhitelists []ParsedWhiteli
 	return violations, matchesNothing, redundant
 }
 
-func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, combinedRegexes []*regexp.Regexp) bool {
+func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, matchers []*RuleMatcherNode) bool {
 	governingCount := 0
 	satisfiedCount := 0
 
@@ -820,14 +986,24 @@ func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, c
 
 		governedPath := path[len(whitelist.prefix):]
 
-		if !combinedRegexes[whitelistIndex].MatchString(governedPath) {
+		needsAttribution := allWhitelists[whitelistIndex].uncreditedRuleCount > 0
+		pathSegments := strings.Split(governedPath, "/")
+
+		matchedRuleIndex := leftmostMatchingRuleIndex(
+			matchers[whitelistIndex],
+			pathSegments,
+			whitelist.rules,
+			!needsAttribution,
+		)
+		if matchedRuleIndex < 0 {
 			continue
 		}
 
 		satisfiedCount++
 
-		if allWhitelists[whitelistIndex].uncreditedRuleCount > 0 {
-			creditFirstMatchingRule(&allWhitelists[whitelistIndex], governedPath)
+		if needsAttribution && !allWhitelists[whitelistIndex].rules[matchedRuleIndex].credited {
+			allWhitelists[whitelistIndex].rules[matchedRuleIndex].credited = true
+			allWhitelists[whitelistIndex].uncreditedRuleCount--
 		}
 	}
 
@@ -836,33 +1012,6 @@ func pathSatisfiesEveryWhitelist(path string, allWhitelists []ParsedWhitelist, c
 	}
 
 	return satisfiedCount == governingCount
-}
-
-func creditFirstMatchingRule(whitelist *ParsedWhitelist, governedPath string) {
-	for ruleIndex := range whitelist.rules {
-		if !whitelist.rules[ruleIndex].regex.MatchString(governedPath) {
-			continue
-		}
-
-		if !whitelist.rules[ruleIndex].credited {
-			whitelist.rules[ruleIndex].credited = true
-			whitelist.uncreditedRuleCount--
-		}
-
-		return
-	}
-}
-
-func buildCombinedRegex(rules []WhitelistRule) string {
-	parts := make([]string, 0, len(rules))
-	for _, rule := range rules {
-		pattern := rule.regex.String()
-		pattern = strings.TrimPrefix(pattern, "^")
-		pattern = strings.TrimSuffix(pattern, "$")
-		parts = append(parts, "("+pattern+")")
-	}
-
-	return "^(?:" + strings.Join(parts, "|") + ")$"
 }
 
 type DirectoryNode struct {
