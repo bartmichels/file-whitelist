@@ -18,9 +18,6 @@ src/main/java/com/
     **/*.java
 ```
 
-`*` and `**` behave as in `.gitignore` patterns: `*` matches within a single path
-segment, and `**` as a whole segment matches across directory levels.
-
 Command options:
 
 * `--allow-zero-match-rules`: Do not fail when a rule matches zero files, default false.
@@ -36,13 +33,13 @@ Command options:
 Linux:
 
 ```
-curl -sL -o file-whitelist https://github.com/bartmichels/file-whitelist/releases/download/v0.0.1/file-whitelist-linux-amd64 && chmod +x file-whitelist && ./file-whitelist
+curl -sL -o file-whitelist https://github.com/bartmichels/file-whitelist/releases/latest/download/file-whitelist-linux-amd64 && chmod +x file-whitelist && ./file-whitelist
 ```
 
 MacOS:
 
 ```
-curl -sL -o file-whitelist https://github.com/bartmichels/file-whitelist/releases/download/v0.0.1/file-whitelist-darwin-arm64 && chmod +x file-whitelist && ./file-whitelist
+curl -sL -o file-whitelist https://github.com/bartmichels/file-whitelist/releases/latest/download/file-whitelist-darwin-arm64 && chmod +x file-whitelist && ./file-whitelist
 ```
 
 Windows: download `file-whitelist-windows-amd64.exe` from the
